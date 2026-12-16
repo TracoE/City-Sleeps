@@ -21,7 +21,20 @@ export const NightPhaseView: React.FC<NightPhaseViewProps> = ({
 }) => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const phase = view.phase as 'NIGHT_KILLER' | 'NIGHT_DOCTOR' | 'NIGHT_DETECTIVE';
+  // The prompt follows the player's own role, since every living night role
+  // can act independently during the same night (no fixed order).
+  const phase: 'NIGHT_KILLER' | 'NIGHT_DOCTOR' | 'NIGHT_DETECTIVE' =
+    view.myRole === 'killer'
+      ? 'NIGHT_KILLER'
+      : view.myRole === 'doctor'
+        ? 'NIGHT_DOCTOR'
+        : view.myRole === 'detective'
+          ? 'NIGHT_DETECTIVE'
+          : view.phase === 'NIGHT_DOCTOR'
+            ? 'NIGHT_DOCTOR'
+            : view.phase === 'NIGHT_DETECTIVE'
+              ? 'NIGHT_DETECTIVE'
+              : 'NIGHT_KILLER';
   const me = view.players.find((p) => p.id === view.myId);
 
   // Reset local selection whenever phase changes
@@ -81,8 +94,18 @@ export const NightPhaseView: React.FC<NightPhaseViewProps> = ({
           Cidade Dorme...
         </h1>
         <p className="text-sm sm:text-base text-slate-400">
-          Todos fecham os olhos enquanto alguém age nas sombras.
+          Assassino, Médico e Detetive agem em segredo na própria tela. Os demais dormem.
         </p>
+        {view.myAlive && (
+          <p className="text-xs sm:text-sm font-medium text-amber-300/90">
+            Status:{' '}
+            {view.canSelectTarget
+              ? 'Agindo nesta noite'
+              : view.hasActedThisStep
+                ? 'Dormindo (ação concluída)'
+                : 'Dormindo'}
+          </p>
+        )}
       </div>
 
       {/* Eliminated Spectator View */}
@@ -186,8 +209,13 @@ export const NightPhaseView: React.FC<NightPhaseViewProps> = ({
             <p className="mt-4 text-lg font-semibold text-slate-100">
               {me?.name}
             </p>
-            <p className="mt-1.5 text-sm text-slate-400">
-              Você está dormindo. Aguarde o amanhecer.
+            <p className="mt-1.5 text-sm text-slate-300">
+              {view.hasActedThisStep
+                ? 'Você já agiu nesta noite e agora dorme.'
+                : 'Você está dormindo.'}
+            </p>
+            <p className="mt-1 text-xs text-slate-400">
+              O amanhecer chega quando todos os papéis da noite terminarem.
             </p>
           </div>
         </div>

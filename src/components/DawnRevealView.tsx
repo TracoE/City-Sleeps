@@ -84,6 +84,16 @@ export const DawnRevealView: React.FC<DawnRevealViewProps> = ({
           >
             {headline}
           </h1>
+          <p className="text-sm sm:text-base text-slate-400">
+            Todos acordados veem o que aconteceu na noite e confirmam que estão informados.
+          </p>
+          <p
+            className={`text-xs sm:text-sm font-medium ${
+              view.hasActedThisStep ? 'text-emerald-400' : 'text-amber-300'
+            }`}
+          >
+            Status: {view.hasActedThisStep ? 'Informado' : 'Aguardando confirmação'}
+          </p>
         </div>
 
         {/* Before Click: Tap own avatar prompt */}

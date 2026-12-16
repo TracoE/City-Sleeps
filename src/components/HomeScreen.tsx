@@ -261,8 +261,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </h2>
             <p className="text-sm text-slate-300 leading-relaxed">
               Todos jogam juntos nos próprios celulares sem depender de narrador externo. À noite,
-              Assassino, Médico e Detetive agem em segredo na própria tela e a noite avança
-              sozinha. Ao amanhecer, todos veem o que aconteceu e confirmam para o jogo continuar.
+              Assassino, Médico e Detetive agem em segredo na própria tela e depois dormem; os
+              demais dormem o tempo todo. Quando todos os papéis da noite terminam, amanhece:
+              todos veem o que aconteceu, confirmam e o status vira &quot;Informado&quot;. Quando
+              todos estão informados, anoitece de novo.
             </p>
           </div>
 

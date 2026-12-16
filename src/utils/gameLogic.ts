@@ -152,52 +152,48 @@ export function getRequiredPlayersForPhase(state: HostGameState): PlayerRecord[]
   return state.players.filter((p) => p.alive);
 }
 
-export function canAdvanceNightPhase(state: HostGameState): boolean {
-  const alivePlayers = state.players.filter((p) => p.alive);
-
-  if (state.phase === 'NIGHT_KILLER') {
-    const killerAlive = alivePlayers.some((p) => p.role === 'killer');
-    return killerAlive ? state.night.killerTargetId !== null : true;
-  }
-  if (state.phase === 'NIGHT_DOCTOR') {
-    const doctorAlive = alivePlayers.some((p) => p.role === 'doctor');
-    return doctorAlive ? state.night.doctorTargetId !== null : true;
-  }
-  if (state.phase === 'NIGHT_DETECTIVE') {
-    const detectiveAlive = alivePlayers.some((p) => p.role === 'detective');
-    return detectiveAlive ? state.night.detectiveTargetId !== null : true;
-  }
-  return true;
+export function isNightPhase(phase: GamePhase): boolean {
+  return (
+    phase === 'NIGHT_KILLER' ||
+    phase === 'NIGHT_DOCTOR' ||
+    phase === 'NIGHT_DETECTIVE'
+  );
 }
 
-// Moves the night forward as soon as the active role has acted, skipping
-// phases whose role is no longer alive. Resolves into dawn after the last action.
-export function advanceNightPhaseIfReady(state: HostGameState): HostGameState {
-  if (
-    state.phase !== 'NIGHT_KILLER' &&
-    state.phase !== 'NIGHT_DOCTOR' &&
-    state.phase !== 'NIGHT_DETECTIVE'
-  ) {
-    return state;
-  }
-  if (!canAdvanceNightPhase(state)) return state;
+const NIGHT_ACTIVE_ROLES: Role[] = ['killer', 'doctor', 'detective'];
 
-  if (state.phase === 'NIGHT_KILLER') {
-    return advanceNightPhaseIfReady({
-      ...state,
-      phase: 'NIGHT_DOCTOR',
-      stepAckPlayerIds: [],
-      updatedAt: Date.now(),
-    });
-  }
-  if (state.phase === 'NIGHT_DOCTOR') {
-    return advanceNightPhaseIfReady({
-      ...state,
-      phase: 'NIGHT_DETECTIVE',
-      stepAckPlayerIds: [],
-      updatedAt: Date.now(),
-    });
-  }
+export function isNightActiveRole(role: Role | null): boolean {
+  return role !== null && NIGHT_ACTIVE_ROLES.includes(role);
+}
+
+export function hasNightActionForRole(
+  state: HostGameState,
+  role: Role | null
+): boolean {
+  if (role === 'killer') return state.night.killerTargetId !== null;
+  if (role === 'doctor') return state.night.doctorTargetId !== null;
+  if (role === 'detective') return state.night.detectiveTargetId !== null;
+  return false;
+}
+
+export function getAliveNightActors(state: HostGameState): PlayerRecord[] {
+  return state.players.filter((p) => p.alive && isNightActiveRole(p.role));
+}
+
+export function canAdvanceNightPhase(state: HostGameState): boolean {
+  if (!isNightPhase(state.phase)) return false;
+  // The night only ends when every living night role has acted. Order does not
+  // matter: killer, doctor and detective can act at the same time.
+  return getAliveNightActors(state).every((p) =>
+    hasNightActionForRole(state, p.role)
+  );
+}
+
+// Resolves into dawn as soon as all living night roles have acted. While some
+// role is still awake, the night stays open so anyone can act in any order.
+export function advanceNightPhaseIfReady(state: HostGameState): HostGameState {
+  if (!isNightPhase(state.phase)) return state;
+  if (!canAdvanceNightPhase(state)) return state;
   return resolveNightIntoDawn(state);
 }
 
@@ -463,32 +459,34 @@ export function applyConfirmRoleRead(state: HostGameState, playerId: string): Ho
 export function applySubmitNightAction(
   state: HostGameState,
   playerId: string,
-  phase: 'NIGHT_KILLER' | 'NIGHT_DOCTOR' | 'NIGHT_DETECTIVE',
+  _phase: 'NIGHT_KILLER' | 'NIGHT_DOCTOR' | 'NIGHT_DETECTIVE',
   targetId?: string
 ): HostGameState {
-  if (state.phase !== phase) return state;
+  if (!isNightPhase(state.phase)) return state;
   const actor = state.players.find((p) => p.id === playerId);
   if (!actor || !actor.alive) return state;
+  // Each night role acts exactly once per night, in any order.
+  if (hasNightActionForRole(state, actor.role)) return state;
 
   const nextNight = { ...state.night };
 
-  if (phase === 'NIGHT_KILLER' && actor.role === 'killer') {
+  if (actor.role === 'killer') {
     if (!targetId) return state;
     const target = state.players.find((p) => p.id === targetId);
     if (!target || !target.alive || target.id === actor.id) return state;
     nextNight.killerTargetId = targetId;
-  } else if (phase === 'NIGHT_DOCTOR' && actor.role === 'doctor') {
+  } else if (actor.role === 'doctor') {
     if (!targetId) return state;
     const target = state.players.find((p) => p.id === targetId);
     if (!target || !target.alive) return state;
     nextNight.doctorTargetId = targetId;
-  } else if (phase === 'NIGHT_DETECTIVE' && actor.role === 'detective') {
+  } else if (actor.role === 'detective') {
     if (!targetId) return state;
     const target = state.players.find((p) => p.id === targetId);
     if (!target || !target.alive || target.id === actor.id) return state;
     nextNight.detectiveTargetId = targetId;
   } else {
-    // Only the active night role can act in this phase.
+    // Victims only sleep during the night.
     return state;
   }
 
@@ -600,28 +598,23 @@ export function forceAdvanceCurrentStep(state: HostGameState, hostId: string): H
     return startNextNightRound(advancedState);
   }
 
-  // If the host IS the active chooser and hasn't submitted their target yet, do not force advance
+  // If the host is still a night role that has not acted yet, do not force advance
   const hostPlayer = state.players.find((p) => p.id === hostId);
-  const isHostActiveChooser =
-    hostPlayer?.alive &&
-    ((state.phase === 'NIGHT_KILLER' && hostPlayer.role === 'killer') ||
-      (state.phase === 'NIGHT_DOCTOR' && hostPlayer.role === 'doctor') ||
-      (state.phase === 'NIGHT_DETECTIVE' && hostPlayer.role === 'detective'));
+  const hostIsPendingNightActor =
+    isNightPhase(state.phase) &&
+    Boolean(hostPlayer?.alive) &&
+    isNightActiveRole(hostPlayer?.role ?? null) &&
+    !hasNightActionForRole(state, hostPlayer?.role ?? null);
 
-  if (isHostActiveChooser && !state.stepAckPlayerIds.includes(hostId)) {
+  if (hostIsPendingNightActor) {
     return state;
   }
 
   if (state.phase === 'ROLE_REVEAL') {
     return { ...advancedState, phase: 'NIGHT_KILLER' };
   }
-  if (state.phase === 'NIGHT_KILLER') {
-    return advanceNightPhaseIfReady({ ...advancedState, phase: 'NIGHT_DOCTOR' });
-  }
-  if (state.phase === 'NIGHT_DOCTOR') {
-    return advanceNightPhaseIfReady({ ...advancedState, phase: 'NIGHT_DETECTIVE' });
-  }
-  if (state.phase === 'NIGHT_DETECTIVE') {
+  if (isNightPhase(state.phase)) {
+    // Skipping the rest of the night resolves it with whatever actions exist.
     return resolveNightIntoDawn(advancedState);
   }
 
@@ -650,14 +643,15 @@ export function buildClientView(state: HostGameState, targetPlayerId: string): C
   let canSelectTarget = false;
   let eligibleTargetIds: string[] = [];
 
-  if (myAlive) {
-    if (state.phase === 'NIGHT_KILLER' && myRole === 'killer') {
+  if (myAlive && isNightPhase(state.phase)) {
+    // Every living night role can act during the same night, in any order.
+    if (myRole === 'killer' && !hasNightActionForRole(state, 'killer')) {
       canSelectTarget = true;
       eligibleTargetIds = alivePlayers.filter((p) => p.id !== targetPlayerId).map((p) => p.id);
-    } else if (state.phase === 'NIGHT_DOCTOR' && myRole === 'doctor') {
+    } else if (myRole === 'doctor' && !hasNightActionForRole(state, 'doctor')) {
       canSelectTarget = true;
       eligibleTargetIds = alivePlayers.map((p) => p.id); // Doctor can save themselves too
-    } else if (state.phase === 'NIGHT_DETECTIVE' && myRole === 'detective') {
+    } else if (myRole === 'detective' && !hasNightActionForRole(state, 'detective')) {
       canSelectTarget = true;
       eligibleTargetIds = alivePlayers.filter((p) => p.id !== targetPlayerId).map((p) => p.id);
     }
@@ -671,21 +665,13 @@ export function buildClientView(state: HostGameState, targetPlayerId: string): C
     hasActedThisStep = state.confirmedRoleIds.includes(targetPlayerId);
     readyCount = alivePlayers.filter((p) => state.confirmedRoleIds.includes(p.id)).length;
     totalRequiredCount = alivePlayers.length;
-  } else if (
-    state.phase === 'NIGHT_KILLER' ||
-    state.phase === 'NIGHT_DOCTOR' ||
-    state.phase === 'NIGHT_DETECTIVE'
-  ) {
-    hasActedThisStep = state.stepAckPlayerIds.includes(targetPlayerId);
-    const killerAlive = alivePlayers.some((p) => p.role === 'killer');
-    const doctorAlive = alivePlayers.some((p) => p.role === 'doctor');
-    const detectiveAlive = alivePlayers.some((p) => p.role === 'detective');
-    totalRequiredCount =
-      (killerAlive ? 1 : 0) + (doctorAlive ? 1 : 0) + (detectiveAlive ? 1 : 0);
-    readyCount =
-      (killerAlive && state.night.killerTargetId !== null ? 1 : 0) +
-      (doctorAlive && state.night.doctorTargetId !== null ? 1 : 0) +
-      (detectiveAlive && state.night.detectiveTargetId !== null ? 1 : 0);
+  } else if (isNightPhase(state.phase)) {
+    hasActedThisStep = hasNightActionForRole(state, myRole);
+    const nightActors = getAliveNightActors(state);
+    totalRequiredCount = nightActors.length;
+    readyCount = nightActors.filter((p) =>
+      hasNightActionForRole(state, p.role)
+    ).length;
   } else if (state.phase === 'DAWN_REVEAL' || state.phase === 'DETECTIVE_ACCUSATION') {
     hasActedThisStep = state.stepAckPlayerIds.includes(targetPlayerId);
     readyCount = alivePlayers.filter((p) => state.stepAckPlayerIds.includes(p.id)).length;

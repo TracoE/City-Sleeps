@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, EyeOff, LogOut, Smartphone } from 'lucide-react';
-import type { GamePhase, HostGameState, Role } from '../types/game';
+import type { HostGameState, Role } from '../types/game';
 import { AvatarGraphic } from '../data/avatars';
 import {
   advanceNightPhaseIfReady,
@@ -11,6 +11,8 @@ import {
   buildClientView,
   createInitialHostState,
   getPhaseDisplayTitle,
+  hasNightActionForRole,
+  isNightPhase,
   startGameWithRoles,
 } from '../utils/gameLogic';
 import { soundFx } from '../utils/sound';
@@ -56,16 +58,16 @@ function createDemoGame(): HostGameState {
   return startGameWithRoles(withAllPlayers);
 }
 
-const NIGHT_ROLE_FOR_PHASE: Partial<Record<GamePhase, Role>> = {
-  NIGHT_KILLER: 'killer',
-  NIGHT_DOCTOR: 'doctor',
-  NIGHT_DETECTIVE: 'detective',
-};
-
 interface NextActor {
   playerId: string;
   actionLabel: string;
 }
+
+const NIGHT_ACTION_PROMPTS: Array<{ role: Role; actionLabel: string }> = [
+  { role: 'killer', actionLabel: 'Escolha a vítima desta noite' },
+  { role: 'doctor', actionLabel: 'Escolha quem você quer salvar nesta noite' },
+  { role: 'detective', actionLabel: 'Aponte um suspeito para investigar' },
+];
 
 /**
  * Derives who must act next in the single-device demo from the authoritative
@@ -87,17 +89,15 @@ function getNextActor(state: HostGameState): NextActor | null {
       : null;
   }
 
-  const nightRole = NIGHT_ROLE_FOR_PHASE[state.phase];
-  if (nightRole) {
-    const actor = alivePlayers.find((p) => p.role === nightRole);
-    if (!actor) return null;
-    const actionLabel =
-      state.phase === 'NIGHT_KILLER'
-        ? 'Escolha a vítima desta noite'
-        : state.phase === 'NIGHT_DOCTOR'
-          ? 'Escolha quem você quer salvar nesta noite'
-          : 'Aponte um suspeito para investigar';
-    return { playerId: actor.id, actionLabel };
+  if (isNightPhase(state.phase)) {
+    // Killer, doctor and detective act during the same night in any order.
+    // Victims (and roles that already acted) sleep until dawn.
+    for (const { role, actionLabel } of NIGHT_ACTION_PROMPTS) {
+      if (hasNightActionForRole(state, role)) continue;
+      const actor = alivePlayers.find((p) => p.role === role);
+      if (actor) return { playerId: actor.id, actionLabel };
+    }
+    return null;
   }
 
   if (state.phase === 'DAWN_REVEAL') {
@@ -216,10 +216,14 @@ export const DemoMode: React.FC<DemoModeProps> = ({ onExit }) => {
               <li>
                 • Cada jogador recebe um papel secreto: Assassino, Médico, Detetive ou Vítima.
               </li>
-              <li>• À noite, apenas o papel da vez escolhe seu alvo e a noite avança sozinha.</li>
               <li>
-                • Ao amanhecer, todos os sobreviventes veem o que aconteceu e confirmam para o
-                jogo continuar.
+                • À noite, Assassino, Médico e Detetive escolhem seus alvos na própria vez e
+                dormem; os demais dormem. Quando todos terminam, amanhece.
+              </li>
+              <li>
+                • Ao amanhecer, todos acordados veem o que aconteceu e o status vira
+                &quot;Informado&quot; ao confirmar. Quando todos estão informados, a noite chega de
+                novo.
               </li>
             </ul>
 
@@ -374,9 +378,7 @@ export const DemoMode: React.FC<DemoModeProps> = ({ onExit }) => {
           />
         )}
 
-        {(game.phase === 'NIGHT_KILLER' ||
-          game.phase === 'NIGHT_DOCTOR' ||
-          game.phase === 'NIGHT_DETECTIVE') && (
+        {isNightPhase(game.phase) && (
           <NightPhaseView
             key={viewKey}
             view={playerView}
