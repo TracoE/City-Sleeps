@@ -154,11 +154,10 @@ export function getRequiredPlayersForPhase(state: HostGameState): PlayerRecord[]
 
 export function canAdvanceNightPhase(state: HostGameState): boolean {
   const alivePlayers = state.players.filter((p) => p.alive);
-  const allAliveAcked = alivePlayers.every((p) => state.stepAckPlayerIds.includes(p.id));
-  if (!allAliveAcked) return false;
 
   if (state.phase === 'NIGHT_KILLER') {
-    return state.night.killerTargetId !== null;
+    const killerAlive = alivePlayers.some((p) => p.role === 'killer');
+    return killerAlive ? state.night.killerTargetId !== null : true;
   }
   if (state.phase === 'NIGHT_DOCTOR') {
     const doctorAlive = alivePlayers.some((p) => p.role === 'doctor');
@@ -169,6 +168,37 @@ export function canAdvanceNightPhase(state: HostGameState): boolean {
     return detectiveAlive ? state.night.detectiveTargetId !== null : true;
   }
   return true;
+}
+
+// Moves the night forward as soon as the active role has acted, skipping
+// phases whose role is no longer alive. Resolves into dawn after the last action.
+export function advanceNightPhaseIfReady(state: HostGameState): HostGameState {
+  if (
+    state.phase !== 'NIGHT_KILLER' &&
+    state.phase !== 'NIGHT_DOCTOR' &&
+    state.phase !== 'NIGHT_DETECTIVE'
+  ) {
+    return state;
+  }
+  if (!canAdvanceNightPhase(state)) return state;
+
+  if (state.phase === 'NIGHT_KILLER') {
+    return advanceNightPhaseIfReady({
+      ...state,
+      phase: 'NIGHT_DOCTOR',
+      stepAckPlayerIds: [],
+      updatedAt: Date.now(),
+    });
+  }
+  if (state.phase === 'NIGHT_DOCTOR') {
+    return advanceNightPhaseIfReady({
+      ...state,
+      phase: 'NIGHT_DETECTIVE',
+      stepAckPlayerIds: [],
+      updatedAt: Date.now(),
+    });
+  }
+  return resolveNightIntoDawn(state);
 }
 
 export function resolveNightIntoDawn(state: HostGameState): HostGameState {
@@ -393,26 +423,7 @@ export function tryAdvanceCurrentPhase(state: HostGameState): HostGameState {
     state.phase === 'NIGHT_DOCTOR' ||
     state.phase === 'NIGHT_DETECTIVE'
   ) {
-    if (canAdvanceNightPhase(state)) {
-      if (state.phase === 'NIGHT_KILLER') {
-        return {
-          ...state,
-          phase: 'NIGHT_DOCTOR',
-          stepAckPlayerIds: [],
-          updatedAt: Date.now(),
-        };
-      }
-      if (state.phase === 'NIGHT_DOCTOR') {
-        return {
-          ...state,
-          phase: 'NIGHT_DETECTIVE',
-          stepAckPlayerIds: [],
-          updatedAt: Date.now(),
-        };
-      }
-      return resolveNightIntoDawn(state);
-    }
-    return state;
+    return advanceNightPhaseIfReady(state);
   }
 
   if (state.phase === 'DAWN_REVEAL') {
@@ -474,24 +485,25 @@ export function excludePlayerFromGame(state: HostGameState, targetId: string): H
 export function forceAdvanceCurrentStep(state: HostGameState, hostId: string): HostGameState {
   if (state.phase === 'LOBBY' || state.phase === 'GAME_OVER') return state;
 
-  // Dawn reveal and accusation are informational steps: players only tap "continue".
-  // Force-advancing them must never eliminate survivors who haven't tapped yet.
-  if (state.phase === 'DAWN_REVEAL' || state.phase === 'DETECTIVE_ACCUSATION') {
-    const advancedState: HostGameState = {
-      ...state,
-      stepAckPlayerIds: [],
-      systemNotice: {
-        id: Date.now(),
-        message: 'O anfitrião avançou a etapa.',
-      },
-      updatedAt: Date.now(),
-    };
-    return state.phase === 'DAWN_REVEAL'
-      ? resolveDawnIntoAccusationOrEnd(advancedState)
-      : startNextNightRound(advancedState);
+  // Forcing a step must never eliminate players. It only skips pending actions/confirmations.
+  const advancedState: HostGameState = {
+    ...state,
+    stepAckPlayerIds: [],
+    systemNotice: {
+      id: Date.now(),
+      message: 'O anfitrião avançou a etapa.',
+    },
+    updatedAt: Date.now(),
+  };
+
+  if (state.phase === 'DAWN_REVEAL') {
+    return resolveDawnIntoAccusationOrEnd(advancedState);
+  }
+  if (state.phase === 'DETECTIVE_ACCUSATION') {
+    return startNextNightRound(advancedState);
   }
 
-  // Ensure the host doesn't accidentally eliminate themselves when pressing force-advance
+  // If the host IS the active chooser and hasn't submitted their target yet, do not force advance
   const hostPlayer = state.players.find((p) => p.id === hostId);
   const isHostActiveChooser =
     hostPlayer?.alive &&
@@ -499,89 +511,24 @@ export function forceAdvanceCurrentStep(state: HostGameState, hostId: string): H
       (state.phase === 'NIGHT_DOCTOR' && hostPlayer.role === 'doctor') ||
       (state.phase === 'NIGHT_DETECTIVE' && hostPlayer.role === 'detective'));
 
-  // If the host IS the active chooser and hasn't submitted their target yet, do not force advance
   if (isHostActiveChooser && !state.stepAckPlayerIds.includes(hostId)) {
     return state;
   }
 
-  let inactiveIds: string[] = [];
   if (state.phase === 'ROLE_REVEAL') {
-    const confirmed = state.confirmedRoleIds.includes(hostId)
-      ? state.confirmedRoleIds
-      : [...state.confirmedRoleIds, hostId];
-    inactiveIds = state.players
-      .filter((p) => p.alive && !confirmed.includes(p.id))
-      .map((p) => p.id);
-  } else {
-    const acked =
-      hostPlayer?.alive && !state.stepAckPlayerIds.includes(hostId)
-        ? [...state.stepAckPlayerIds, hostId]
-        : state.stepAckPlayerIds;
-    inactiveIds = state.players
-      .filter((p) => p.alive && !acked.includes(p.id))
-      .map((p) => p.id);
+    return { ...advancedState, phase: 'NIGHT_KILLER' };
+  }
+  if (state.phase === 'NIGHT_KILLER') {
+    return advanceNightPhaseIfReady({ ...advancedState, phase: 'NIGHT_DOCTOR' });
+  }
+  if (state.phase === 'NIGHT_DOCTOR') {
+    return advanceNightPhaseIfReady({ ...advancedState, phase: 'NIGHT_DETECTIVE' });
+  }
+  if (state.phase === 'NIGHT_DETECTIVE') {
+    return resolveNightIntoDawn(advancedState);
   }
 
-  const inactiveNames = state.players
-    .filter((p) => inactiveIds.includes(p.id))
-    .map((p) => p.name);
-
-  const updatedPlayers = state.players.map((p) =>
-    inactiveIds.includes(p.id) ? { ...p, alive: false } : p
-  );
-
-  const noticeText =
-    inactiveNames.length > 0
-      ? `${inactiveNames.join(', ')} ${
-          inactiveNames.length === 1 ? 'não agiu a tempo e foi excluído' : 'não agiram a tempo e foram excluídos'
-        } da rodada.`
-      : 'O anfitrião avançou a etapa.';
-
-  let nextState: HostGameState = {
-    ...state,
-    players: updatedPlayers,
-    systemNotice: {
-      id: Date.now(),
-      message: noticeText,
-    },
-    updatedAt: Date.now(),
-  };
-
-  nextState = evaluateMidGameWinAndDetective(nextState, 'killer_inactive');
-  if (nextState.phase === 'GAME_OVER') {
-    return nextState;
-  }
-
-  // Advance cleanly to the next phase regardless of whether an inactive active-role had chosen
-  if (nextState.phase === 'ROLE_REVEAL') {
-    return {
-      ...nextState,
-      phase: 'NIGHT_KILLER',
-      stepAckPlayerIds: [],
-      updatedAt: Date.now(),
-    };
-  }
-  if (nextState.phase === 'NIGHT_KILLER') {
-    return {
-      ...nextState,
-      phase: 'NIGHT_DOCTOR',
-      stepAckPlayerIds: [],
-      updatedAt: Date.now(),
-    };
-  }
-  if (nextState.phase === 'NIGHT_DOCTOR') {
-    return {
-      ...nextState,
-      phase: 'NIGHT_DETECTIVE',
-      stepAckPlayerIds: [],
-      updatedAt: Date.now(),
-    };
-  }
-  if (nextState.phase === 'NIGHT_DETECTIVE') {
-    return resolveNightIntoDawn(nextState);
-  }
-
-  return nextState;
+  return state;
 }
 
 export function buildClientView(state: HostGameState, targetPlayerId: string): ClientGameView {
@@ -630,10 +577,19 @@ export function buildClientView(state: HostGameState, targetPlayerId: string): C
   } else if (
     state.phase === 'NIGHT_KILLER' ||
     state.phase === 'NIGHT_DOCTOR' ||
-    state.phase === 'NIGHT_DETECTIVE' ||
-    state.phase === 'DAWN_REVEAL' ||
-    state.phase === 'DETECTIVE_ACCUSATION'
+    state.phase === 'NIGHT_DETECTIVE'
   ) {
+    hasActedThisStep = state.stepAckPlayerIds.includes(targetPlayerId);
+    const killerAlive = alivePlayers.some((p) => p.role === 'killer');
+    const doctorAlive = alivePlayers.some((p) => p.role === 'doctor');
+    const detectiveAlive = alivePlayers.some((p) => p.role === 'detective');
+    totalRequiredCount =
+      (killerAlive ? 1 : 0) + (doctorAlive ? 1 : 0) + (detectiveAlive ? 1 : 0);
+    readyCount =
+      (killerAlive && state.night.killerTargetId !== null ? 1 : 0) +
+      (doctorAlive && state.night.doctorTargetId !== null ? 1 : 0) +
+      (detectiveAlive && state.night.detectiveTargetId !== null ? 1 : 0);
+  } else if (state.phase === 'DAWN_REVEAL' || state.phase === 'DETECTIVE_ACCUSATION') {
     hasActedThisStep = state.stepAckPlayerIds.includes(targetPlayerId);
     readyCount = alivePlayers.filter((p) => state.stepAckPlayerIds.includes(p.id)).length;
     totalRequiredCount = alivePlayers.length;
@@ -681,7 +637,7 @@ export function getPhaseDisplayTitle(phase: GamePhase): string {
     case 'NIGHT_DETECTIVE':
       return 'Cidade Dorme';
     case 'DAWN_REVEAL':
-      return 'Amanhecer';
+      return 'Cidade Acorda';
     case 'DETECTIVE_ACCUSATION':
       return 'Acusação';
     case 'GAME_OVER':

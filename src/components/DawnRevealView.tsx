@@ -58,6 +58,14 @@ export const DawnRevealView: React.FC<DawnRevealViewProps> = ({
     setRevealStage(1);
   };
 
+  const headline = !summary
+    ? 'Cidade Acorda...'
+    : summary.eliminatedPlayerId
+      ? 'Cidade Acorda... Hoje tivemos um brutal assassinato!'
+      : summary.attackedPlayerId && summary.wasSaved
+        ? 'Cidade Acorda... O ataque da noite foi impedido!'
+        : 'Cidade Acorda... A noite passou em silêncio.';
+
   return (
     <div className="min-h-[calc(100dvh-56px)] bg-gradient-to-b from-[#1A1318] via-[#0F1118] to-[#0B0D12] px-4 sm:px-6 py-8 sm:py-12 pb-28 sm:pb-12">
       <div className="max-w-xl mx-auto flex flex-col items-center text-center">
@@ -65,13 +73,13 @@ export const DawnRevealView: React.FC<DawnRevealViewProps> = ({
         <div className="space-y-2 mb-8">
           <div className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-amber-400">
             <Sunrise className="w-4 h-4" />
-            <span className="tabular-nums">Amanhecer · Noite {view.roundNumber}</span>
+            <span className="tabular-nums">Cidade Acorda · Noite {view.roundNumber}</span>
           </div>
           <h1
             className="text-2xl sm:text-4xl font-bold text-slate-50"
             style={{ fontFamily: 'var(--font-display)', textWrap: 'balance' }}
           >
-            Cidade Dorme... Hoje tivemos um brutal assassinato!
+            {headline}
           </h1>
         </div>
 
@@ -178,33 +186,32 @@ export const DawnRevealView: React.FC<DawnRevealViewProps> = ({
               </div>
             )}
 
-            {/* Continue CTA once sequence finishes */}
+            {/* Continue CTA once sequence finishes: everyone must confirm they were informed */}
             {revealStage >= 3 && (
-              <div className="pt-3">
-                {view.myAlive ? (
-                  !view.hasActedThisStep ? (
-                    <div className="fixed sm:static bottom-0 left-0 right-0 z-30 p-4 sm:p-0 bg-gradient-to-t from-[#0B0D12] via-[#0B0D12] to-transparent sm:bg-none">
-                      <div className="max-w-md mx-auto">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            soundFx.click();
-                            onConfirmDawn();
-                          }}
-                          className="w-full min-h-[52px] px-6 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-base transition-colors shadow-lg shadow-black/40"
-                        >
-                          Continuar para a acusação
-                        </button>
-                      </div>
+              <div className="pt-3 w-full">
+                {!view.hasActedThisStep ? (
+                  <div className="fixed sm:static bottom-0 left-0 right-0 z-30 p-4 sm:p-0 bg-gradient-to-t from-[#0B0D12] via-[#0B0D12] to-transparent sm:bg-none">
+                    <div className="max-w-md mx-auto">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundFx.click();
+                          onConfirmDawn();
+                        }}
+                        className="w-full min-h-[52px] px-6 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-base transition-colors shadow-lg shadow-black/40"
+                      >
+                        Estou informado — Continuar
+                      </button>
                     </div>
-                  ) : (
-                    <p className="text-sm font-medium text-amber-400 tabular-nums py-2">
-                      Aguardando sobreviventes ({view.readyCount}/{view.totalRequiredCount})
-                    </p>
-                  )
+                  </div>
+                ) : view.myAlive ? (
+                  <p className="text-sm font-medium text-amber-400 tabular-nums py-2">
+                    Informado · Aguardando os demais sobreviventes ({view.readyCount}/
+                    {view.totalRequiredCount})
+                  </p>
                 ) : (
                   <p className="text-sm text-slate-400 tabular-nums py-2">
-                    Modo espectador · Aguardando sobreviventes ({view.readyCount}/
+                    Informado · Aguardando sobreviventes ({view.readyCount}/
                     {view.totalRequiredCount})
                   </p>
                 )}

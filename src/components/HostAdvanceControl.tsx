@@ -19,15 +19,29 @@ export const HostAdvanceControl: React.FC<HostAdvanceControlProps> = ({
   const pendingCount = Math.max(0, view.totalRequiredCount - view.readyCount);
   if (pendingCount === 0) return null;
 
+  // At dawn, everyone must be informed before the game continues. The host can only
+  // move past it if an alive player is disconnected (so the room never gets stuck).
+  if (view.phase === 'DAWN_REVEAL') {
+    const hasDisconnectedAlive = view.players.some((p) => p.alive && !p.connected);
+    if (!hasDisconnectedAlive) return null;
+  }
+
   const blockedByOwnChoice = view.canSelectTarget && !view.hasActedThisStep;
-  const isInformationalStep =
-    view.phase === 'DAWN_REVEAL' || view.phase === 'DETECTIVE_ACCUSATION';
+
+  const confirmMessage =
+    view.phase === 'DAWN_REVEAL'
+      ? 'Há jogador(es) desconectado(s) sem confirmação. Avançar sem aguardar? Ninguém será excluído.'
+      : view.phase === 'DETECTIVE_ACCUSATION'
+        ? 'Avançar sem aguardar a confirmação dos demais jogadores? Ninguém será excluído.'
+        : view.phase === 'ROLE_REVEAL'
+          ? 'Avançar sem aguardar a leitura dos papéis? Ninguém será excluído.'
+          : 'Avançar sem aguardar as ações pendentes? Ninguém será excluído.';
 
   return (
     <div className="w-full max-w-md mx-auto mt-6 p-4 rounded-2xl bg-[#141821] border border-amber-500/25 text-center space-y-3">
       <p className="text-xs text-slate-400 tabular-nums">
         Controle do Anfitrião · {pendingCount}{' '}
-        {pendingCount === 1 ? 'jogador pendente' : 'jogadores pendentes'}
+        {pendingCount === 1 ? 'pendência' : 'pendências'}
       </p>
 
       {blockedByOwnChoice ? (
@@ -36,16 +50,7 @@ export const HostAdvanceControl: React.FC<HostAdvanceControlProps> = ({
         </p>
       ) : confirming ? (
         <div className="space-y-2.5">
-          {isInformationalStep ? (
-            <p className="text-xs text-amber-300 leading-relaxed">
-              Avançar sem aguardar a confirmação dos demais jogadores? Ninguém será
-              excluído.
-            </p>
-          ) : (
-            <p className="text-xs text-red-300 leading-relaxed">
-              Quem ainda não agiu será excluído desta rodada. Deseja avançar mesmo assim?
-            </p>
-          )}
+          <p className="text-xs text-amber-300 leading-relaxed">{confirmMessage}</p>
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -54,9 +59,9 @@ export const HostAdvanceControl: React.FC<HostAdvanceControlProps> = ({
                 setConfirming(false);
                 onForceAdvance();
               }}
-              className="min-h-[44px] px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs sm:text-sm font-semibold transition-colors"
+              className="min-h-[44px] px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-semibold transition-colors"
             >
-              {isInformationalStep ? 'Avançar' : 'Excluir e Avançar'}
+              Avançar
             </button>
             <button
               type="button"

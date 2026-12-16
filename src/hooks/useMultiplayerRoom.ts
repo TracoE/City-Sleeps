@@ -9,15 +9,14 @@ import type {
   StoredSession,
 } from '../types/game';
 import {
+  advanceNightPhaseIfReady,
   buildClientView,
-  canAdvanceNightPhase,
   createInitialHostState,
   excludePlayerFromGame,
   forceAdvanceCurrentStep,
   generateRoomPin,
   peerIdForPin,
   resolveDawnIntoAccusationOrEnd,
-  resolveNightIntoDawn,
   startGameWithRoles,
   startNextNightRound,
   tryAdvanceCurrentPhase,
@@ -272,41 +271,21 @@ export function useMultiplayerRoom() {
           ? current.stepAckPlayerIds
           : [...current.stepAckPlayerIds, msg.playerId];
 
-        let nextState: HostGameState = {
+        const nextState: HostGameState = {
           ...current,
           night: nextNight,
           stepAckPlayerIds: nextAcks,
           updatedAt: Date.now(),
         };
 
-        if (canAdvanceNightPhase(nextState)) {
-          if (nextState.phase === 'NIGHT_KILLER') {
-            nextState = {
-              ...nextState,
-              phase: 'NIGHT_DOCTOR',
-              stepAckPlayerIds: [],
-              updatedAt: Date.now(),
-            };
-          } else if (nextState.phase === 'NIGHT_DOCTOR') {
-            nextState = {
-              ...nextState,
-              phase: 'NIGHT_DETECTIVE',
-              stepAckPlayerIds: [],
-              updatedAt: Date.now(),
-            };
-          } else if (nextState.phase === 'NIGHT_DETECTIVE') {
-            nextState = resolveNightIntoDawn(nextState);
-          }
-        }
-
-        broadcastHostState(nextState);
+        broadcastHostState(advanceNightPhaseIfReady(nextState));
         return;
       }
 
       if (msg.type === 'CONFIRM_DAWN') {
         if (current.phase !== 'DAWN_REVEAL') return;
         const actor = current.players.find((p) => p.id === msg.playerId);
-        if (!actor || !actor.alive) return;
+        if (!actor) return;
 
         const nextAcks = current.stepAckPlayerIds.includes(msg.playerId)
           ? current.stepAckPlayerIds

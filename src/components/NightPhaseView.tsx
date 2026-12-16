@@ -72,7 +72,7 @@ export const NightPhaseView: React.FC<NightPhaseViewProps> = ({
       <div className="text-center space-y-2 mb-8">
         <div className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-400">
           <Moon className="w-4 h-4 text-amber-400" />
-          <span className="tabular-nums">Noite {view.roundNumber}</span>
+          <span className="tabular-nums">Cidade Dorme · Noite {view.roundNumber}</span>
         </div>
         <h1
           className="text-3xl sm:text-5xl font-bold text-slate-50"
@@ -103,38 +103,11 @@ export const NightPhaseView: React.FC<NightPhaseViewProps> = ({
               Acompanhando a noite em modo espectador. Aguarde o amanhecer.
             </p>
           </div>
-          <p className="text-xs text-slate-500 tabular-nums pt-2 border-t border-white/10">
-            Sobreviventes prontos: {view.readyCount} de {view.totalRequiredCount}
-          </p>
-        </div>
-      )}
-
-      {/* Alive Player Already Confirmed */}
-      {view.myAlive && view.hasActedThisStep && (
-        <div className="w-full max-w-md p-7 rounded-3xl bg-[#141821] border border-white/10 text-center space-y-4 animate-reveal">
-          <div className="flex justify-center">
-            <AvatarGraphic
-              avatarId={me?.avatarId ?? 'detective_hat'}
-              size="lg"
-              sleeping
-            />
-          </div>
-          <div>
-            <p className="text-lg font-semibold text-slate-100">
-              Escolha registrada
-            </p>
-            <p className="text-sm text-slate-400 mt-1">
-              Mantenha a expressão neutra enquanto os demais terminam.
-            </p>
-          </div>
-          <p className="text-sm font-medium text-amber-400 tabular-nums pt-2 border-t border-white/10">
-            Aguardando jogadores ({view.readyCount}/{view.totalRequiredCount})
-          </p>
         </div>
       )}
 
       {/* Alive Active Role Selection */}
-      {view.myAlive && !view.hasActedThisStep && view.canSelectTarget && (
+      {view.myAlive && view.canSelectTarget && (
         <div className="w-full space-y-6 animate-reveal">
           <div className="flex items-center justify-center gap-2.5 text-center">
             {activeConfig.icon}
@@ -201,9 +174,9 @@ export const NightPhaseView: React.FC<NightPhaseViewProps> = ({
         </div>
       )}
 
-      {/* Alive Non-Active Player (Bluff / Decoy Interaction for Secrecy) */}
-      {view.myAlive && !view.hasActedThisStep && !view.canSelectTarget && (
-        <div className="w-full max-w-md p-7 rounded-3xl bg-[#141821] border border-white/10 text-center space-y-6 animate-reveal">
+      {/* Alive Non-Active Player (Sleeping / Waiting) */}
+      {view.myAlive && !view.canSelectTarget && (
+        <div className="w-full max-w-md p-7 rounded-3xl bg-[#141821] border border-white/10 text-center space-y-4 animate-reveal">
           <div className="flex flex-col items-center">
             <AvatarGraphic
               avatarId={me?.avatarId ?? 'detective_hat'}
@@ -214,20 +187,9 @@ export const NightPhaseView: React.FC<NightPhaseViewProps> = ({
               {me?.name}
             </p>
             <p className="mt-1.5 text-sm text-slate-400">
-              Você está dormindo. Toque abaixo para disfarçar e avançar a rodada.
+              Você está dormindo. Aguarde o amanhecer.
             </p>
           </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              soundFx.click();
-              onSubmitAction(phase);
-            }}
-            className="w-full min-h-[52px] px-6 rounded-xl bg-slate-100 hover:bg-white text-slate-950 font-semibold text-base transition-colors active:scale-[0.98]"
-          >
-            Continuar
-          </button>
         </div>
       )}
 
