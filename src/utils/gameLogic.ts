@@ -445,6 +445,103 @@ export function tryAdvanceCurrentPhase(state: HostGameState): HostGameState {
   return state;
 }
 
+// ---- Pure action reducers shared by the online host and the single-device demo mode ----
+
+export function applyConfirmRoleRead(state: HostGameState, playerId: string): HostGameState {
+  if (state.phase !== 'ROLE_REVEAL') return state;
+  const actor = state.players.find((p) => p.id === playerId);
+  if (!actor || !actor.alive) return state;
+  if (state.confirmedRoleIds.includes(playerId)) return state;
+
+  return tryAdvanceCurrentPhase({
+    ...state,
+    confirmedRoleIds: [...state.confirmedRoleIds, playerId],
+    updatedAt: Date.now(),
+  });
+}
+
+export function applySubmitNightAction(
+  state: HostGameState,
+  playerId: string,
+  phase: 'NIGHT_KILLER' | 'NIGHT_DOCTOR' | 'NIGHT_DETECTIVE',
+  targetId?: string
+): HostGameState {
+  if (state.phase !== phase) return state;
+  const actor = state.players.find((p) => p.id === playerId);
+  if (!actor || !actor.alive) return state;
+
+  const nextNight = { ...state.night };
+
+  if (phase === 'NIGHT_KILLER' && actor.role === 'killer') {
+    if (!targetId) return state;
+    const target = state.players.find((p) => p.id === targetId);
+    if (!target || !target.alive || target.id === actor.id) return state;
+    nextNight.killerTargetId = targetId;
+  } else if (phase === 'NIGHT_DOCTOR' && actor.role === 'doctor') {
+    if (!targetId) return state;
+    const target = state.players.find((p) => p.id === targetId);
+    if (!target || !target.alive) return state;
+    nextNight.doctorTargetId = targetId;
+  } else if (phase === 'NIGHT_DETECTIVE' && actor.role === 'detective') {
+    if (!targetId) return state;
+    const target = state.players.find((p) => p.id === targetId);
+    if (!target || !target.alive || target.id === actor.id) return state;
+    nextNight.detectiveTargetId = targetId;
+  } else {
+    // Only the active night role can act in this phase.
+    return state;
+  }
+
+  const nextAcks = state.stepAckPlayerIds.includes(playerId)
+    ? state.stepAckPlayerIds
+    : [...state.stepAckPlayerIds, playerId];
+
+  return advanceNightPhaseIfReady({
+    ...state,
+    night: nextNight,
+    stepAckPlayerIds: nextAcks,
+    updatedAt: Date.now(),
+  });
+}
+
+export function applyConfirmDawn(state: HostGameState, playerId: string): HostGameState {
+  if (state.phase !== 'DAWN_REVEAL') return state;
+  const actor = state.players.find((p) => p.id === playerId);
+  if (!actor) return state;
+  if (state.stepAckPlayerIds.includes(playerId)) return state;
+
+  const nextState: HostGameState = {
+    ...state,
+    stepAckPlayerIds: [...state.stepAckPlayerIds, playerId],
+    updatedAt: Date.now(),
+  };
+
+  const alivePlayers = nextState.players.filter((p) => p.alive);
+  if (alivePlayers.every((p) => nextState.stepAckPlayerIds.includes(p.id))) {
+    return resolveDawnIntoAccusationOrEnd(nextState);
+  }
+  return nextState;
+}
+
+export function applyConfirmAccusation(state: HostGameState, playerId: string): HostGameState {
+  if (state.phase !== 'DETECTIVE_ACCUSATION') return state;
+  const actor = state.players.find((p) => p.id === playerId);
+  if (!actor || !actor.alive) return state;
+  if (state.stepAckPlayerIds.includes(playerId)) return state;
+
+  const nextState: HostGameState = {
+    ...state,
+    stepAckPlayerIds: [...state.stepAckPlayerIds, playerId],
+    updatedAt: Date.now(),
+  };
+
+  const alivePlayers = nextState.players.filter((p) => p.alive);
+  if (alivePlayers.every((p) => nextState.stepAckPlayerIds.includes(p.id))) {
+    return startNextNightRound(nextState);
+  }
+  return nextState;
+}
+
 export function excludePlayerFromGame(state: HostGameState, targetId: string): HostGameState {
   const target = state.players.find((p) => p.id === targetId);
   if (!target || target.isHost) return state;

@@ -39,17 +39,20 @@ export const DawnRevealView: React.FC<DawnRevealViewProps> = ({
       }
     }, 1350);
 
+    return () => window.clearTimeout(t1);
+  }, [revealStage, summary]);
+
+  useEffect(() => {
+    if (revealStage !== 2) return;
+
     const t2 = window.setTimeout(() => {
       setRevealStage(3);
       if (summary && !summary.wasSaved) {
         soundFx.eliminated();
       }
-    }, 2700);
+    }, 1350);
 
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-    };
+    return () => window.clearTimeout(t2);
   }, [revealStage, summary]);
 
   const handleStartReveal = () => {
@@ -119,7 +122,7 @@ export const DawnRevealView: React.FC<DawnRevealViewProps> = ({
                     {attackedPlayer.name}
                   </p>
                   <p className="text-sm text-slate-400 mt-0.5">
-                    foi atacado na calada da noite.
+                    foi alvo do ataque na calada da noite.
                   </p>
                 </>
               ) : (
@@ -174,7 +177,7 @@ export const DawnRevealView: React.FC<DawnRevealViewProps> = ({
                 ) : (
                   <div className="space-y-1">
                     <p className="text-base sm:text-lg font-semibold text-red-300">
-                      {attackedPlayer.name} não resistiu e foi eliminado da cidade.
+                      {attackedPlayer.name} não resistiu ao ataque e deixou a cidade.
                     </p>
                     {summary.eliminatedPlayerId === view.myId && (
                       <p className="text-sm text-slate-300">

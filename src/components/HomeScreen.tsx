@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Moon, Users, ArrowRight, ShieldCheck, Stethoscope, Search, Skull } from 'lucide-react';
+import { Moon, Users, ArrowRight, ShieldCheck, Stethoscope, Search, Skull, Smartphone } from 'lucide-react';
 import { AVATARS, AvatarGraphic } from '../data/avatars';
 import { soundFx } from '../utils/sound';
 
@@ -10,6 +10,7 @@ interface HomeScreenProps {
   onCreateRoom: (name: string, avatarId: string) => void;
   onJoinRoom: (pin: string, name: string, avatarId: string) => void;
   onClearError: () => void;
+  onStartDemo: () => void;
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
@@ -19,6 +20,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onCreateRoom,
   onJoinRoom,
   onClearError,
+  onStartDemo,
 }) => {
   const [mode, setMode] = useState<'join' | 'create'>(initialPin ? 'join' : 'create');
   const [pin, setPin] = useState(initialPin.toUpperCase().slice(0, 4));
@@ -228,6 +230,24 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               {!isConnecting && <ArrowRight className="w-5 h-5" />}
             </button>
           </form>
+
+          <div className="mt-6 pt-6 border-t border-white/10">
+            <button
+              type="button"
+              onClick={() => {
+                soundFx.click();
+                onStartDemo();
+              }}
+              className="w-full min-h-[52px] px-5 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-amber-400/40 text-amber-300 font-semibold text-sm sm:text-base flex items-center justify-center gap-2.5 text-center transition-colors active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-amber-400"
+            >
+              <Smartphone className="w-5 h-5 shrink-0" />
+              <span>Modo Demonstração · jogar 5 jogadores neste dispositivo</span>
+            </button>
+            <p className="mt-2.5 text-xs text-slate-400 text-center leading-relaxed">
+              Cria 5 jogadores fictícios automaticamente e joga tudo em um único aparelho,
+              passando de mão em mão. Ideal para testar ou jogar sem internet.
+            </p>
+          </div>
         </section>
 
         {/* Right / Below: Concise How-to-Play & Roles */}
@@ -240,9 +260,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               Como funciona a noite
             </h2>
             <p className="text-sm text-slate-300 leading-relaxed">
-              Todos jogam juntos nos próprios celulares sem depender de narrador externo.
-              A cada turno noturno, todos tocam na tela para avançar e manter o sigilo de
-              quem realmente agiu.
+              Todos jogam juntos nos próprios celulares sem depender de narrador externo. À noite,
+              Assassino, Médico e Detetive agem em segredo na própria tela e a noite avança
+              sozinha. Ao amanhecer, todos veem o que aconteceu e confirmam para o jogo continuar.
             </p>
           </div>
 

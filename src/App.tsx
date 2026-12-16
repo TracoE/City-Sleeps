@@ -8,8 +8,24 @@ import { RoleRevealView } from './components/RoleRevealView';
 import { NightPhaseView } from './components/NightPhaseView';
 import { DawnRevealView } from './components/DawnRevealView';
 import { AccusationAndEndView } from './components/AccusationAndEndView';
+import { DemoMode } from './components/DemoMode';
 
 export default function App() {
+  const [demoMode, setDemoMode] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    return params.get('demo') === '1';
+  });
+
+  // Demo mode runs entirely on this device and never initializes PeerJS.
+  if (demoMode) {
+    return <DemoMode onExit={() => setDemoMode(false)} />;
+  }
+
+  return <OnlineApp onStartDemo={() => setDemoMode(true)} />;
+}
+
+function OnlineApp({ onStartDemo }: { onStartDemo: () => void }) {
   const {
     view,
     status,
@@ -53,6 +69,7 @@ export default function App() {
         onCreateRoom={createRoom}
         onJoinRoom={joinRoom}
         onClearError={clearError}
+        onStartDemo={onStartDemo}
       />
     );
   }

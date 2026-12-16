@@ -9,17 +9,17 @@ import type {
   StoredSession,
 } from '../types/game';
 import {
-  advanceNightPhaseIfReady,
+  applyConfirmAccusation,
+  applyConfirmDawn,
+  applyConfirmRoleRead,
+  applySubmitNightAction,
   buildClientView,
   createInitialHostState,
   excludePlayerFromGame,
   forceAdvanceCurrentStep,
   generateRoomPin,
   peerIdForPin,
-  resolveDawnIntoAccusationOrEnd,
   startGameWithRoles,
-  startNextNightRound,
-  tryAdvanceCurrentPhase,
 } from '../utils/gameLogic';
 
 const SESSION_KEY = 'cdd_session_v1';
@@ -227,106 +227,31 @@ export function useMultiplayerRoom() {
       }
 
       if (msg.type === 'CONFIRM_ROLE_READ') {
-        if (current.phase !== 'ROLE_REVEAL') return;
-        const actor = current.players.find((p) => p.id === msg.playerId);
-        if (!actor || !actor.alive) return;
-        if (current.confirmedRoleIds.includes(msg.playerId)) return;
-
-        const nextConfirmed = [...current.confirmedRoleIds, msg.playerId];
-        const nextState = tryAdvanceCurrentPhase({
-          ...current,
-          confirmedRoleIds: nextConfirmed,
-          updatedAt: Date.now(),
-        });
-
-        broadcastHostState(nextState);
+        const nextState = applyConfirmRoleRead(current, msg.playerId);
+        if (nextState !== current) broadcastHostState(nextState);
         return;
       }
 
       if (msg.type === 'SUBMIT_NIGHT_ACTION') {
-        if (current.phase !== msg.phase) return;
-        const actor = current.players.find((p) => p.id === msg.playerId);
-        if (!actor || !actor.alive) return;
-
-        let nextNight = { ...current.night };
-
-        if (msg.phase === 'NIGHT_KILLER' && actor.role === 'killer') {
-          if (!msg.targetId) return;
-          const target = current.players.find((p) => p.id === msg.targetId);
-          if (!target || !target.alive || target.id === actor.id) return;
-          nextNight.killerTargetId = msg.targetId;
-        } else if (msg.phase === 'NIGHT_DOCTOR' && actor.role === 'doctor') {
-          if (!msg.targetId) return;
-          const target = current.players.find((p) => p.id === msg.targetId);
-          if (!target || !target.alive) return;
-          nextNight.doctorTargetId = msg.targetId;
-        } else if (msg.phase === 'NIGHT_DETECTIVE' && actor.role === 'detective') {
-          if (!msg.targetId) return;
-          const target = current.players.find((p) => p.id === msg.targetId);
-          if (!target || !target.alive || target.id === actor.id) return;
-          nextNight.detectiveTargetId = msg.targetId;
-        }
-
-        const nextAcks = current.stepAckPlayerIds.includes(msg.playerId)
-          ? current.stepAckPlayerIds
-          : [...current.stepAckPlayerIds, msg.playerId];
-
-        const nextState: HostGameState = {
-          ...current,
-          night: nextNight,
-          stepAckPlayerIds: nextAcks,
-          updatedAt: Date.now(),
-        };
-
-        broadcastHostState(advanceNightPhaseIfReady(nextState));
+        const nextState = applySubmitNightAction(
+          current,
+          msg.playerId,
+          msg.phase,
+          msg.targetId
+        );
+        if (nextState !== current) broadcastHostState(nextState);
         return;
       }
 
       if (msg.type === 'CONFIRM_DAWN') {
-        if (current.phase !== 'DAWN_REVEAL') return;
-        const actor = current.players.find((p) => p.id === msg.playerId);
-        if (!actor) return;
-
-        const nextAcks = current.stepAckPlayerIds.includes(msg.playerId)
-          ? current.stepAckPlayerIds
-          : [...current.stepAckPlayerIds, msg.playerId];
-
-        let nextState: HostGameState = {
-          ...current,
-          stepAckPlayerIds: nextAcks,
-          updatedAt: Date.now(),
-        };
-
-        const alivePlayers = nextState.players.filter((p) => p.alive);
-        if (alivePlayers.every((p) => nextAcks.includes(p.id))) {
-          nextState = resolveDawnIntoAccusationOrEnd(nextState);
-        }
-
-        broadcastHostState(nextState);
+        const nextState = applyConfirmDawn(current, msg.playerId);
+        if (nextState !== current) broadcastHostState(nextState);
         return;
       }
 
       if (msg.type === 'CONFIRM_ACCUSATION') {
-        if (current.phase !== 'DETECTIVE_ACCUSATION') return;
-        const actor = current.players.find((p) => p.id === msg.playerId);
-        if (!actor || !actor.alive) return;
-
-        const nextAcks = current.stepAckPlayerIds.includes(msg.playerId)
-          ? current.stepAckPlayerIds
-          : [...current.stepAckPlayerIds, msg.playerId];
-
-        let nextState: HostGameState = {
-          ...current,
-          stepAckPlayerIds: nextAcks,
-          updatedAt: Date.now(),
-        };
-
-        const alivePlayers = nextState.players.filter((p) => p.alive);
-        if (alivePlayers.every((p) => nextAcks.includes(p.id))) {
-          nextState = startNextNightRound(nextState);
-        }
-
-        broadcastHostState(nextState);
+        const nextState = applyConfirmAccusation(current, msg.playerId);
+        if (nextState !== current) broadcastHostState(nextState);
       }
     },
     [broadcastHostState]
