@@ -20,6 +20,8 @@ export const HostAdvanceControl: React.FC<HostAdvanceControlProps> = ({
   if (pendingCount === 0) return null;
 
   const blockedByOwnChoice = view.canSelectTarget && !view.hasActedThisStep;
+  const isInformationalStep =
+    view.phase === 'DAWN_REVEAL' || view.phase === 'DETECTIVE_ACCUSATION';
 
   return (
     <div className="w-full max-w-md mx-auto mt-6 p-4 rounded-2xl bg-[#141821] border border-amber-500/25 text-center space-y-3">
@@ -34,9 +36,16 @@ export const HostAdvanceControl: React.FC<HostAdvanceControlProps> = ({
         </p>
       ) : confirming ? (
         <div className="space-y-2.5">
-          <p className="text-xs text-red-300 leading-relaxed">
-            Quem ainda não agiu será excluído desta rodada. Deseja avançar mesmo assim?
-          </p>
+          {isInformationalStep ? (
+            <p className="text-xs text-amber-300 leading-relaxed">
+              Avançar sem aguardar a confirmação dos demais jogadores? Ninguém será
+              excluído.
+            </p>
+          ) : (
+            <p className="text-xs text-red-300 leading-relaxed">
+              Quem ainda não agiu será excluído desta rodada. Deseja avançar mesmo assim?
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -47,7 +56,7 @@ export const HostAdvanceControl: React.FC<HostAdvanceControlProps> = ({
               }}
               className="min-h-[44px] px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs sm:text-sm font-semibold transition-colors"
             >
-              Excluir e Avançar
+              {isInformationalStep ? 'Avançar' : 'Excluir e Avançar'}
             </button>
             <button
               type="button"

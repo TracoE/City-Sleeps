@@ -474,6 +474,23 @@ export function excludePlayerFromGame(state: HostGameState, targetId: string): H
 export function forceAdvanceCurrentStep(state: HostGameState, hostId: string): HostGameState {
   if (state.phase === 'LOBBY' || state.phase === 'GAME_OVER') return state;
 
+  // Dawn reveal and accusation are informational steps: players only tap "continue".
+  // Force-advancing them must never eliminate survivors who haven't tapped yet.
+  if (state.phase === 'DAWN_REVEAL' || state.phase === 'DETECTIVE_ACCUSATION') {
+    const advancedState: HostGameState = {
+      ...state,
+      stepAckPlayerIds: [],
+      systemNotice: {
+        id: Date.now(),
+        message: 'O anfitrião avançou a etapa.',
+      },
+      updatedAt: Date.now(),
+    };
+    return state.phase === 'DAWN_REVEAL'
+      ? resolveDawnIntoAccusationOrEnd(advancedState)
+      : startNextNightRound(advancedState);
+  }
+
   // Ensure the host doesn't accidentally eliminate themselves when pressing force-advance
   const hostPlayer = state.players.find((p) => p.id === hostId);
   const isHostActiveChooser =
@@ -562,12 +579,6 @@ export function forceAdvanceCurrentStep(state: HostGameState, hostId: string): H
   }
   if (nextState.phase === 'NIGHT_DETECTIVE') {
     return resolveNightIntoDawn(nextState);
-  }
-  if (nextState.phase === 'DAWN_REVEAL') {
-    return resolveDawnIntoAccusationOrEnd(nextState);
-  }
-  if (nextState.phase === 'DETECTIVE_ACCUSATION') {
-    return startNextNightRound(nextState);
   }
 
   return nextState;
