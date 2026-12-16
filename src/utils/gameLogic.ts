@@ -441,7 +441,7 @@ export function tryAdvanceCurrentPhase(state: HostGameState): HostGameState {
   return state;
 }
 
-// ---- Pure action reducers shared by the online host and the single-device demo mode ----
+// ---- Pure action reducers used by the host to apply game actions ----
 
 export function applyConfirmRoleRead(state: HostGameState, playerId: string): HostGameState {
   if (state.phase !== 'ROLE_REVEAL') return state;
@@ -505,7 +505,8 @@ export function applySubmitNightAction(
 export function applyConfirmDawn(state: HostGameState, playerId: string): HostGameState {
   if (state.phase !== 'DAWN_REVEAL') return state;
   const actor = state.players.find((p) => p.id === playerId);
-  if (!actor) return state;
+  // Dead players are spectators and do not play.
+  if (!actor || !actor.alive) return state;
   if (state.stepAckPlayerIds.includes(playerId)) return state;
 
   const nextState: HostGameState = {

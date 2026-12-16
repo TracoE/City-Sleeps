@@ -87,13 +87,19 @@ export const DawnRevealView: React.FC<DawnRevealViewProps> = ({
           <p className="text-sm sm:text-base text-slate-400">
             Todos acordados veem o que aconteceu na noite e confirmam que estão informados.
           </p>
-          <p
-            className={`text-xs sm:text-sm font-medium ${
-              view.hasActedThisStep ? 'text-emerald-400' : 'text-amber-300'
-            }`}
-          >
-            Status: {view.hasActedThisStep ? 'Informado' : 'Aguardando confirmação'}
-          </p>
+          {view.myAlive ? (
+            <p
+              className={`text-xs sm:text-sm font-medium ${
+                view.hasActedThisStep ? 'text-emerald-400' : 'text-amber-300'
+              }`}
+            >
+              Status: {view.hasActedThisStep ? 'Informado' : 'Aguardando confirmação'}
+            </p>
+          ) : (
+            <p className="text-xs sm:text-sm font-medium text-slate-400">
+              Modo espectador · eliminado
+            </p>
+          )}
         </div>
 
         {/* Before Click: Tap own avatar prompt */}
@@ -106,7 +112,9 @@ export const DawnRevealView: React.FC<DawnRevealViewProps> = ({
             <AvatarGraphic avatarId={me?.avatarId ?? 'detective_hat'} size="xl" />
             <p className="mt-5 text-lg font-semibold text-slate-100">{me?.name}</p>
             <p className="mt-2 text-sm text-amber-400 font-medium">
-              Clique no seu avatar para saber o que aconteceu
+              {view.myAlive
+                ? 'Clique no seu avatar para saber o que aconteceu'
+                : 'Clique no seu avatar para acompanhar o amanhecer'}
             </p>
           </button>
         )}
@@ -187,11 +195,11 @@ export const DawnRevealView: React.FC<DawnRevealViewProps> = ({
                 ) : (
                   <div className="space-y-1">
                     <p className="text-base sm:text-lg font-semibold text-red-300">
-                      {attackedPlayer.name} não resistiu ao ataque e deixou a cidade.
+                      {attackedPlayer.name} não resistiu ao ataque e morreu.
                     </p>
                     {summary.eliminatedPlayerId === view.myId && (
                       <p className="text-sm text-slate-300">
-                        Você agora está no modo espectador até o fim da partida.
+                        Você morreu e agora está no modo espectador até o fim da partida.
                       </p>
                     )}
                   </div>
@@ -202,7 +210,12 @@ export const DawnRevealView: React.FC<DawnRevealViewProps> = ({
             {/* Continue CTA once sequence finishes: everyone must confirm they were informed */}
             {revealStage >= 3 && (
               <div className="pt-3 w-full">
-                {!view.hasActedThisStep ? (
+                {!view.myAlive ? (
+                  <p className="text-sm text-slate-400 tabular-nums py-2">
+                    Você foi eliminado e está em modo espectador. Aguardando os sobreviventes (
+                    {view.readyCount}/{view.totalRequiredCount})
+                  </p>
+                ) : !view.hasActedThisStep ? (
                   <div className="fixed sm:static bottom-0 left-0 right-0 z-30 p-4 sm:p-0 bg-gradient-to-t from-[#0B0D12] via-[#0B0D12] to-transparent sm:bg-none">
                     <div className="max-w-md mx-auto">
                       <button
@@ -217,14 +230,9 @@ export const DawnRevealView: React.FC<DawnRevealViewProps> = ({
                       </button>
                     </div>
                   </div>
-                ) : view.myAlive ? (
+                ) : (
                   <p className="text-sm font-medium text-amber-400 tabular-nums py-2">
                     Informado · Aguardando os demais sobreviventes ({view.readyCount}/
-                    {view.totalRequiredCount})
-                  </p>
-                ) : (
-                  <p className="text-sm text-slate-400 tabular-nums py-2">
-                    Informado · Aguardando sobreviventes ({view.readyCount}/
                     {view.totalRequiredCount})
                   </p>
                 )}
