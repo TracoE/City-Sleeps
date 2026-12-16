@@ -189,6 +189,21 @@ export function useMultiplayerRoom() {
         } else {
           // New player joining in LOBBY
           const cleanName = msg.name.trim().slice(0, 18) || 'Jogador';
+          const normalizedName = cleanName.toLocaleLowerCase('pt-BR');
+          const duplicateName = current.players.some(
+            (p) => p.name.trim().toLocaleLowerCase('pt-BR') === normalizedName
+          );
+
+          if (duplicateName) {
+            if (conn?.open) {
+              conn.send({
+                type: 'JOIN_ERROR',
+                reason: `Já existe um jogador chamado "${cleanName}" nesta sala. Escolha outro nome.`,
+              } satisfies HostToClientMessage);
+            }
+            return;
+          }
+
           updatedPlayers.push({
             id: msg.playerId,
             name: cleanName,
