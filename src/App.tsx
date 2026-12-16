@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { Loader2, WifiOff } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Info, Loader2, ShieldAlert, WifiOff, X } from 'lucide-react';
 import { useMultiplayerRoom } from './hooks/useMultiplayerRoom';
 import { HomeScreen } from './components/HomeScreen';
 import { TopBar } from './components/TopBar';
@@ -20,9 +20,22 @@ export default function App() {
     sendAction,
     startGame,
     playAgain,
-    removeLobbyPlayer,
+    returnToLobby,
+    excludePlayer,
+    forceAdvancePhase,
     clearError,
   } = useMultiplayerRoom();
+
+  const [dismissedNoticeId, setDismissedNoticeId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!view?.systemNotice) return;
+    const noticeId = view.systemNotice.id;
+    const timer = window.setTimeout(() => {
+      setDismissedNoticeId(noticeId);
+    }, 6500);
+    return () => window.clearTimeout(timer);
+  }, [view?.systemNotice]);
 
   const initialPinFromUrl = useMemo(() => {
     if (typeof window === 'undefined') return '';
@@ -44,9 +57,12 @@ export default function App() {
     );
   }
 
+  const showSystemNotice =
+    view.systemNotice && view.systemNotice.id !== dismissedNoticeId;
+
   return (
     <div className="min-h-dvh bg-[#0B0D12] text-slate-100 flex flex-col">
-      <TopBar view={view} onLeave={leaveRoom} />
+      <TopBar view={view} onLeave={leaveRoom} onExcludePlayer={excludePlayer} />
 
       {/* Reconnection Banner (non-intrusive, appears only during actual network drop) */}
       {(status === 'reconnecting' || status === 'connecting') && (
@@ -65,12 +81,49 @@ export default function App() {
         </div>
       )}
 
+      {/* System Notice Banner (excluded players or inactivity elimination) */}
+      {showSystemNotice && view.systemNotice && (
+        <div
+          role="status"
+          className="bg-[#191E2B] border-b border-white/10 px-4 py-2.5 text-xs sm:text-sm text-slate-200 flex items-center justify-center gap-2.5"
+        >
+          <Info className="w-4 h-4 text-amber-400 shrink-0" />
+          <span className="text-center">{view.systemNotice.message}</span>
+          <button
+            type="button"
+            onClick={() => setDismissedNoticeId(view.systemNotice!.id)}
+            aria-label="Dispensar aviso"
+            className="p-1 rounded-lg text-slate-400 hover:text-white"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Private Detective Promotion Banner (when Detective was removed/inactive mid-game) */}
+      {view.promotedToDetectiveNotice && view.phase !== 'GAME_OVER' && (
+        <div
+          role="alert"
+          className="max-w-xl w-full mx-auto px-4 pt-4"
+        >
+          <div className="p-4 rounded-2xl bg-amber-950/50 border border-amber-400/60 flex items-start gap-3 animate-card-reveal">
+            <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-xs font-semibold text-amber-300">Notificação Privada</p>
+              <p className="text-sm font-bold text-slate-50 mt-0.5">
+                O Detetive anterior foi excluído. Você agora é o novo Detetive!
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
       <main className="flex-1">
         {view.phase === 'LOBBY' && (
           <LobbyView
             view={view}
             onStartGame={startGame}
-            onRemovePlayer={removeLobbyPlayer}
+            onRemovePlayer={excludePlayer}
           />
         )}
 
@@ -78,6 +131,7 @@ export default function App() {
           <RoleRevealView
             view={view}
             onConfirmRead={() => sendAction({ type: 'CONFIRM_ROLE_READ' })}
+            onForceAdvance={forceAdvancePhase}
           />
         )}
 
@@ -89,6 +143,7 @@ export default function App() {
             onSubmitAction={(phase, targetId) =>
               sendAction({ type: 'SUBMIT_NIGHT_ACTION', phase, targetId })
             }
+            onForceAdvance={forceAdvancePhase}
           />
         )}
 
@@ -96,6 +151,7 @@ export default function App() {
           <DawnRevealView
             view={view}
             onConfirmDawn={() => sendAction({ type: 'CONFIRM_DAWN' })}
+            onForceAdvance={forceAdvancePhase}
           />
         )}
 
@@ -103,7 +159,9 @@ export default function App() {
           <AccusationAndEndView
             view={view}
             onConfirmAccusation={() => sendAction({ type: 'CONFIRM_ACCUSATION' })}
+            onForceAdvance={forceAdvancePhase}
             onPlayAgain={playAgain}
+            onReturnToLobby={returnToLobby}
           />
         )}
       </main>

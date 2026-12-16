@@ -3,13 +3,19 @@ import { HeartHandshake, Skull, Sunrise } from 'lucide-react';
 import type { ClientGameView } from '../types/game';
 import { AvatarGraphic } from '../data/avatars';
 import { soundFx } from '../utils/sound';
+import { HostAdvanceControl } from './HostAdvanceControl';
 
 interface DawnRevealViewProps {
   view: ClientGameView;
   onConfirmDawn: () => void;
+  onForceAdvance: () => void;
 }
 
-export const DawnRevealView: React.FC<DawnRevealViewProps> = ({ view, onConfirmDawn }) => {
+export const DawnRevealView: React.FC<DawnRevealViewProps> = ({
+  view,
+  onConfirmDawn,
+  onForceAdvance,
+}) => {
   // revealStage: 0 = waiting for user click on avatar, 1 = attacked shown, 2 = doctor save shown, 3 = final outcome
   const [revealStage, setRevealStage] = useState<0 | 1 | 2 | 3>(0);
 
@@ -94,7 +100,7 @@ export const DawnRevealView: React.FC<DawnRevealViewProps> = ({ view, onConfirmD
                 <span>Alvo do Assassino</span>
               </div>
 
-              {attackedPlayer && (
+              {attackedPlayer ? (
                 <>
                   <AvatarGraphic
                     avatarId={attackedPlayer.avatarId}
@@ -108,6 +114,10 @@ export const DawnRevealView: React.FC<DawnRevealViewProps> = ({ view, onConfirmD
                     foi atacado na calada da noite.
                   </p>
                 </>
+              ) : (
+                <p className="text-sm text-slate-400">
+                  Nenhum alvo pôde ser confirmado nesta noite.
+                </p>
               )}
             </div>
 
@@ -129,7 +139,7 @@ export const DawnRevealView: React.FC<DawnRevealViewProps> = ({ view, onConfirmD
                   </div>
                 ) : (
                   <p className="text-sm text-slate-400">
-                    O médico já estava eliminado. Ninguém pôde ser salvo esta noite.
+                    Não houve proteção médica nesta noite.
                   </p>
                 )}
               </div>
@@ -139,20 +149,24 @@ export const DawnRevealView: React.FC<DawnRevealViewProps> = ({ view, onConfirmD
             {revealStage >= 3 && (
               <div
                 className={`p-5 rounded-2xl border animate-reveal ${
-                  summary.wasSaved
+                  summary.wasSaved || !attackedPlayer
                     ? 'bg-emerald-950/35 border-emerald-500/40'
                     : 'bg-red-950/35 border-red-500/40'
                 }`}
               >
-                {summary.wasSaved ? (
+                {!attackedPlayer ? (
                   <p className="text-base sm:text-lg font-semibold text-emerald-300">
-                    Milagre ao amanhecer! {attackedPlayer?.name} sobreviveu ao ataque e
+                    Ninguém foi eliminado pelo ataque desta noite.
+                  </p>
+                ) : summary.wasSaved ? (
+                  <p className="text-base sm:text-lg font-semibold text-emerald-300">
+                    Milagre ao amanhecer! {attackedPlayer.name} sobreviveu ao ataque e
                     continua no jogo.
                   </p>
                 ) : (
                   <div className="space-y-1">
                     <p className="text-base sm:text-lg font-semibold text-red-300">
-                      {attackedPlayer?.name} não resistiu e foi eliminado da cidade.
+                      {attackedPlayer.name} não resistiu e foi eliminado da cidade.
                     </p>
                     {summary.eliminatedPlayerId === view.myId && (
                       <p className="text-sm text-slate-300">
@@ -198,6 +212,8 @@ export const DawnRevealView: React.FC<DawnRevealViewProps> = ({ view, onConfirmD
             )}
           </div>
         )}
+
+        <HostAdvanceControl view={view} onForceAdvance={onForceAdvance} />
       </div>
     </div>
   );

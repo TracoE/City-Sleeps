@@ -103,6 +103,8 @@ export function createInitialHostState(
     dawnSummary: null,
     accusationResult: null,
     winner: null,
+    pendingDetectivePromotionId: null,
+    systemNotice: null,
     updatedAt: Date.now(),
   };
 }
@@ -137,6 +139,8 @@ export function startGameWithRoles(state: HostGameState): HostGameState {
     dawnSummary: null,
     accusationResult: null,
     winner: null,
+    pendingDetectivePromotionId: null,
+    systemNotice: null,
     updatedAt: Date.now(),
   };
 }
@@ -173,7 +177,7 @@ export function resolveNightIntoDawn(state: HostGameState): HostGameState {
   const savedId = doctorAlive ? state.night.doctorTargetId : null;
   const wasSaved = attackedId !== null && savedId !== null && attackedId === savedId;
 
-  const detectiveBeforeDawn = state.players.find((p) => p.role === 'detective');
+  const detectiveBeforeDawn = state.players.find((p) => p.role === 'detective' && p.alive);
   const eliminatedId = !wasSaved ? attackedId : null;
 
   const updatedPlayers = state.players.map((p) =>
@@ -211,10 +215,12 @@ export function resolveDawnIntoAccusationOrEnd(state: HostGameState): HostGameSt
       phase: 'GAME_OVER',
       winner: 'city',
       stepAckPlayerIds: [],
+      pendingDetectivePromotionId: null,
       accusationResult: {
         suspectId,
         hitKiller: true,
         promotedDetectiveId: null,
+        cityWinReason: 'detective_hit',
       },
       updatedAt: Date.now(),
     };
@@ -223,10 +229,11 @@ export function resolveDawnIntoAccusationOrEnd(state: HostGameState): HostGameSt
   // Case 2: Detective missed (or no accusation)
   const alivePlayers = state.players.filter((p) => p.alive);
   const aliveVictims = alivePlayers.filter((p) => p.role === 'victim');
-  const detectiveDiedTonight = state.dawnSummary?.detectiveDiedTonight ?? false;
+  const detectiveAliveNow = alivePlayers.some((p) => p.role === 'detective');
+  const detectiveMissing = !detectiveAliveNow || Boolean(state.dawnSummary?.detectiveDiedTonight);
 
   const onlyTwoLeft = alivePlayers.length <= 2;
-  const noVictimsForReplacement = detectiveDiedTonight && aliveVictims.length === 0;
+  const noVictimsForReplacement = detectiveMissing && aliveVictims.length === 0;
 
   if (onlyTwoLeft || noVictimsForReplacement) {
     return {
@@ -234,6 +241,7 @@ export function resolveDawnIntoAccusationOrEnd(state: HostGameState): HostGameSt
       phase: 'GAME_OVER',
       winner: 'killer',
       stepAckPlayerIds: [],
+      pendingDetectivePromotionId: null,
       accusationResult: {
         suspectId,
         hitKiller: false,
@@ -244,10 +252,10 @@ export function resolveDawnIntoAccusationOrEnd(state: HostGameState): HostGameSt
     };
   }
 
-  let promotedDetectiveId: string | null = null;
+  let promotedDetectiveId: string | null = state.pendingDetectivePromotionId;
   let nextPlayers = state.players;
 
-  if (detectiveDiedTonight && aliveVictims.length > 0) {
+  if (!detectiveAliveNow && aliveVictims.length > 0) {
     const randomVictim = aliveVictims[Math.floor(Math.random() * aliveVictims.length)];
     promotedDetectiveId = randomVictim.id;
     nextPlayers = state.players.map((p) =>
@@ -260,6 +268,7 @@ export function resolveDawnIntoAccusationOrEnd(state: HostGameState): HostGameSt
     phase: 'DETECTIVE_ACCUSATION',
     players: nextPlayers,
     stepAckPlayerIds: [],
+    pendingDetectivePromotionId: null,
     accusationResult: {
       suspectId,
       hitKiller: false,
@@ -282,8 +291,286 @@ export function startNextNightRound(state: HostGameState): HostGameState {
     },
     dawnSummary: null,
     accusationResult: null,
+    pendingDetectivePromotionId: null,
     updatedAt: Date.now(),
   };
+}
+
+function evaluateMidGameWinAndDetective(
+  state: HostGameState,
+  killerOutReason: 'killer_removed' | 'killer_inactive'
+): HostGameState {
+  if (state.phase === 'LOBBY' || state.phase === 'GAME_OVER') return state;
+
+  const alivePlayers = state.players.filter((p) => p.alive);
+  const killerAlive = alivePlayers.some((p) => p.role === 'killer');
+
+  if (!killerAlive) {
+    return {
+      ...state,
+      phase: 'GAME_OVER',
+      winner: 'city',
+      stepAckPlayerIds: [],
+      pendingDetectivePromotionId: null,
+      accusationResult: {
+        suspectId: null,
+        hitKiller: false,
+        promotedDetectiveId: null,
+        cityWinReason: killerOutReason,
+      },
+      updatedAt: Date.now(),
+    };
+  }
+
+  if (alivePlayers.length <= 2) {
+    return {
+      ...state,
+      phase: 'GAME_OVER',
+      winner: 'killer',
+      stepAckPlayerIds: [],
+      pendingDetectivePromotionId: null,
+      accusationResult: {
+        suspectId: null,
+        hitKiller: false,
+        promotedDetectiveId: null,
+        killerWinReason: 'two_left',
+      },
+      updatedAt: Date.now(),
+    };
+  }
+
+  // If Detective was removed/inactivated before Dawn or outside normal Dawn death, replace immediately if possible
+  const detectiveAlive = alivePlayers.some((p) => p.role === 'detective');
+  if (!detectiveAlive && state.phase !== 'DAWN_REVEAL') {
+    const aliveVictims = alivePlayers.filter((p) => p.role === 'victim');
+    if (aliveVictims.length === 0) {
+      return {
+        ...state,
+        phase: 'GAME_OVER',
+        winner: 'killer',
+        stepAckPlayerIds: [],
+        pendingDetectivePromotionId: null,
+        accusationResult: {
+          suspectId: null,
+          hitKiller: false,
+          promotedDetectiveId: null,
+          killerWinReason: 'no_victims_for_detective',
+        },
+        updatedAt: Date.now(),
+      };
+    }
+
+    const randomVictim = aliveVictims[Math.floor(Math.random() * aliveVictims.length)];
+    return {
+      ...state,
+      players: state.players.map((p) =>
+        p.id === randomVictim.id ? { ...p, role: 'detective' } : p
+      ),
+      pendingDetectivePromotionId: randomVictim.id,
+      updatedAt: Date.now(),
+    };
+  }
+
+  return state;
+}
+
+export function tryAdvanceCurrentPhase(state: HostGameState): HostGameState {
+  if (state.phase === 'ROLE_REVEAL') {
+    const activePlayers = state.players.filter((p) => p.alive);
+    if (activePlayers.length > 0 && activePlayers.every((p) => state.confirmedRoleIds.includes(p.id))) {
+      return {
+        ...state,
+        phase: 'NIGHT_KILLER',
+        stepAckPlayerIds: [],
+        updatedAt: Date.now(),
+      };
+    }
+    return state;
+  }
+
+  if (
+    state.phase === 'NIGHT_KILLER' ||
+    state.phase === 'NIGHT_DOCTOR' ||
+    state.phase === 'NIGHT_DETECTIVE'
+  ) {
+    if (canAdvanceNightPhase(state)) {
+      if (state.phase === 'NIGHT_KILLER') {
+        return {
+          ...state,
+          phase: 'NIGHT_DOCTOR',
+          stepAckPlayerIds: [],
+          updatedAt: Date.now(),
+        };
+      }
+      if (state.phase === 'NIGHT_DOCTOR') {
+        return {
+          ...state,
+          phase: 'NIGHT_DETECTIVE',
+          stepAckPlayerIds: [],
+          updatedAt: Date.now(),
+        };
+      }
+      return resolveNightIntoDawn(state);
+    }
+    return state;
+  }
+
+  if (state.phase === 'DAWN_REVEAL') {
+    const alivePlayers = state.players.filter((p) => p.alive);
+    if (alivePlayers.every((p) => state.stepAckPlayerIds.includes(p.id))) {
+      return resolveDawnIntoAccusationOrEnd(state);
+    }
+    return state;
+  }
+
+  if (state.phase === 'DETECTIVE_ACCUSATION') {
+    const alivePlayers = state.players.filter((p) => p.alive);
+    if (alivePlayers.every((p) => state.stepAckPlayerIds.includes(p.id))) {
+      return startNextNightRound(state);
+    }
+    return state;
+  }
+
+  return state;
+}
+
+export function excludePlayerFromGame(state: HostGameState, targetId: string): HostGameState {
+  const target = state.players.find((p) => p.id === targetId);
+  if (!target || target.isHost) return state;
+
+  const remainingPlayers = state.players.filter((p) => p.id !== targetId);
+  const nextNight = {
+    killerTargetId: state.night.killerTargetId === targetId ? null : state.night.killerTargetId,
+    doctorTargetId: state.night.doctorTargetId === targetId ? null : state.night.doctorTargetId,
+    detectiveTargetId:
+      state.night.detectiveTargetId === targetId ? null : state.night.detectiveTargetId,
+  };
+
+  let nextState: HostGameState = {
+    ...state,
+    players: remainingPlayers,
+    confirmedRoleIds: state.confirmedRoleIds.filter((id) => id !== targetId),
+    stepAckPlayerIds: state.stepAckPlayerIds.filter((id) => id !== targetId),
+    night: nextNight,
+    systemNotice: {
+      id: Date.now(),
+      message: `${target.name} foi excluído da sala pelo anfitrião.`,
+    },
+    updatedAt: Date.now(),
+  };
+
+  if (state.phase === 'LOBBY' || state.phase === 'GAME_OVER') {
+    return nextState;
+  }
+
+  nextState = evaluateMidGameWinAndDetective(nextState, 'killer_removed');
+  if (nextState.phase === 'GAME_OVER') {
+    return nextState;
+  }
+
+  return tryAdvanceCurrentPhase(nextState);
+}
+
+export function forceAdvanceCurrentStep(state: HostGameState, hostId: string): HostGameState {
+  if (state.phase === 'LOBBY' || state.phase === 'GAME_OVER') return state;
+
+  // Ensure the host doesn't accidentally eliminate themselves when pressing force-advance
+  const hostPlayer = state.players.find((p) => p.id === hostId);
+  const isHostActiveChooser =
+    hostPlayer?.alive &&
+    ((state.phase === 'NIGHT_KILLER' && hostPlayer.role === 'killer') ||
+      (state.phase === 'NIGHT_DOCTOR' && hostPlayer.role === 'doctor') ||
+      (state.phase === 'NIGHT_DETECTIVE' && hostPlayer.role === 'detective'));
+
+  // If the host IS the active chooser and hasn't submitted their target yet, do not force advance
+  if (isHostActiveChooser && !state.stepAckPlayerIds.includes(hostId)) {
+    return state;
+  }
+
+  let inactiveIds: string[] = [];
+  if (state.phase === 'ROLE_REVEAL') {
+    const confirmed = state.confirmedRoleIds.includes(hostId)
+      ? state.confirmedRoleIds
+      : [...state.confirmedRoleIds, hostId];
+    inactiveIds = state.players
+      .filter((p) => p.alive && !confirmed.includes(p.id))
+      .map((p) => p.id);
+  } else {
+    const acked =
+      hostPlayer?.alive && !state.stepAckPlayerIds.includes(hostId)
+        ? [...state.stepAckPlayerIds, hostId]
+        : state.stepAckPlayerIds;
+    inactiveIds = state.players
+      .filter((p) => p.alive && !acked.includes(p.id))
+      .map((p) => p.id);
+  }
+
+  const inactiveNames = state.players
+    .filter((p) => inactiveIds.includes(p.id))
+    .map((p) => p.name);
+
+  const updatedPlayers = state.players.map((p) =>
+    inactiveIds.includes(p.id) ? { ...p, alive: false } : p
+  );
+
+  const noticeText =
+    inactiveNames.length > 0
+      ? `${inactiveNames.join(', ')} ${
+          inactiveNames.length === 1 ? 'não agiu a tempo e foi excluído' : 'não agiram a tempo e foram excluídos'
+        } da rodada.`
+      : 'O anfitrião avançou a etapa.';
+
+  let nextState: HostGameState = {
+    ...state,
+    players: updatedPlayers,
+    systemNotice: {
+      id: Date.now(),
+      message: noticeText,
+    },
+    updatedAt: Date.now(),
+  };
+
+  nextState = evaluateMidGameWinAndDetective(nextState, 'killer_inactive');
+  if (nextState.phase === 'GAME_OVER') {
+    return nextState;
+  }
+
+  // Advance cleanly to the next phase regardless of whether an inactive active-role had chosen
+  if (nextState.phase === 'ROLE_REVEAL') {
+    return {
+      ...nextState,
+      phase: 'NIGHT_KILLER',
+      stepAckPlayerIds: [],
+      updatedAt: Date.now(),
+    };
+  }
+  if (nextState.phase === 'NIGHT_KILLER') {
+    return {
+      ...nextState,
+      phase: 'NIGHT_DOCTOR',
+      stepAckPlayerIds: [],
+      updatedAt: Date.now(),
+    };
+  }
+  if (nextState.phase === 'NIGHT_DOCTOR') {
+    return {
+      ...nextState,
+      phase: 'NIGHT_DETECTIVE',
+      stepAckPlayerIds: [],
+      updatedAt: Date.now(),
+    };
+  }
+  if (nextState.phase === 'NIGHT_DETECTIVE') {
+    return resolveNightIntoDawn(nextState);
+  }
+  if (nextState.phase === 'DAWN_REVEAL') {
+    return resolveDawnIntoAccusationOrEnd(nextState);
+  }
+  if (nextState.phase === 'DETECTIVE_ACCUSATION') {
+    return startNextNightRound(nextState);
+  }
+
+  return nextState;
 }
 
 export function buildClientView(state: HostGameState, targetPlayerId: string): ClientGameView {
@@ -327,8 +614,8 @@ export function buildClientView(state: HostGameState, targetPlayerId: string): C
 
   if (state.phase === 'ROLE_REVEAL') {
     hasActedThisStep = state.confirmedRoleIds.includes(targetPlayerId);
-    readyCount = state.confirmedRoleIds.length;
-    totalRequiredCount = state.players.length;
+    readyCount = alivePlayers.filter((p) => state.confirmedRoleIds.includes(p.id)).length;
+    totalRequiredCount = alivePlayers.length;
   } else if (
     state.phase === 'NIGHT_KILLER' ||
     state.phase === 'NIGHT_DOCTOR' ||
@@ -363,8 +650,11 @@ export function buildClientView(state: HostGameState, targetPlayerId: string): C
           hitKiller: state.accusationResult.hitKiller,
           promotedToDetective: state.accusationResult.promotedDetectiveId === targetPlayerId,
           killerWinReason: state.accusationResult.killerWinReason,
+          cityWinReason: state.accusationResult.cityWinReason,
         }
       : null,
+    promotedToDetectiveNotice: state.pendingDetectivePromotionId === targetPlayerId,
+    systemNotice: state.systemNotice,
     winner: state.winner,
   };
 }

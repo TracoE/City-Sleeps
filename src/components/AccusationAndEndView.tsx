@@ -4,17 +4,22 @@ import type { ClientGameView } from '../types/game';
 import { AvatarGraphic } from '../data/avatars';
 import { ROLE_META } from '../utils/gameLogic';
 import { soundFx } from '../utils/sound';
+import { HostAdvanceControl } from './HostAdvanceControl';
 
 interface AccusationAndEndViewProps {
   view: ClientGameView;
   onConfirmAccusation: () => void;
+  onForceAdvance: () => void;
   onPlayAgain: () => void;
+  onReturnToLobby: () => void;
 }
 
 export const AccusationAndEndView: React.FC<AccusationAndEndViewProps> = ({
   view,
   onConfirmAccusation,
+  onForceAdvance,
   onPlayAgain,
+  onReturnToLobby,
 }) => {
   const accusation = view.accusationPublic;
   const suspect = view.players.find((p) => p.id === accusation?.suspectId);
@@ -39,7 +44,9 @@ export const AccusationAndEndView: React.FC<AccusationAndEndViewProps> = ({
           className="text-2xl sm:text-4xl font-bold text-slate-50 mb-6"
           style={{ fontFamily: 'var(--font-display)', textWrap: 'balance' }}
         >
-          O detetive acusou {suspect?.name ?? 'alguém'}!
+          {suspect
+            ? `O detetive acusou ${suspect.name}!`
+            : 'Nenhuma acusação foi feita nesta noite.'}
         </h1>
 
         {suspect && (
@@ -109,6 +116,8 @@ export const AccusationAndEndView: React.FC<AccusationAndEndViewProps> = ({
             </p>
           )}
         </div>
+
+        <HostAdvanceControl view={view} onForceAdvance={onForceAdvance} />
       </div>
     );
   }
@@ -152,7 +161,11 @@ export const AccusationAndEndView: React.FC<AccusationAndEndViewProps> = ({
 
         <p className="mt-3 text-sm sm:text-base text-slate-200 max-w-lg mx-auto">
           {cityWon
-            ? 'Parabéns ao Detetive pela dedução certeira e a todos os cidadãos que sobreviveram à noite.'
+            ? accusation?.cityWinReason === 'killer_removed'
+              ? 'O Assassino foi excluído da sala pelo anfitrião. A cidade está a salvo!'
+              : accusation?.cityWinReason === 'killer_inactive'
+                ? 'O Assassino não agiu a tempo e foi excluído da rodada. A cidade venceu!'
+                : 'Parabéns ao Detetive pela dedução certeira e a todos os cidadãos que sobreviveram à noite.'
             : accusation?.killerWinReason === 'no_victims_for_detective'
               ? 'O Detetive foi eliminado e não restaram mais vítimas para assumir o posto.'
               : 'Restaram apenas 2 sobreviventes na cidade. O Assassino dominou a noite.'}
@@ -210,18 +223,32 @@ export const AccusationAndEndView: React.FC<AccusationAndEndViewProps> = ({
       <div className="mt-8">
         {view.isHost ? (
           <div className="fixed sm:static bottom-0 left-0 right-0 z-30 p-4 sm:p-0 bg-gradient-to-t from-[#0B0D12] via-[#0B0D12] to-transparent sm:bg-none">
-            <div className="max-w-md mx-auto">
-              <button
-                type="button"
-                onClick={() => {
-                  soundFx.nightfall();
-                  onPlayAgain();
-                }}
-                className="w-full min-h-[52px] px-6 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-base flex items-center justify-center gap-2 transition-colors shadow-lg shadow-black/40"
-              >
-                <RotateCcw className="w-5 h-5" />
-                <span>Jogar Novamente com o Mesmo Grupo</span>
-              </button>
+            <div className="max-w-md mx-auto flex flex-col gap-2.5">
+              {view.players.length >= 4 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFx.nightfall();
+                    onPlayAgain();
+                  }}
+                  className="w-full min-h-[52px] px-6 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-base flex items-center justify-center gap-2 transition-colors shadow-lg shadow-black/40"
+                >
+                  <RotateCcw className="w-5 h-5" />
+                  <span>Jogar Novamente com o Mesmo Grupo</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFx.click();
+                    onReturnToLobby();
+                  }}
+                  className="w-full min-h-[52px] px-6 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-base flex items-center justify-center gap-2 transition-colors shadow-lg shadow-black/40"
+                >
+                  <RotateCcw className="w-5 h-5" />
+                  <span>Voltar à Sala de Espera (mín. 4 jogadores)</span>
+                </button>
+              )}
             </div>
           </div>
         ) : (

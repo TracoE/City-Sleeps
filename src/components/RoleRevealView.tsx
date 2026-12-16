@@ -4,13 +4,19 @@ import type { ClientGameView } from '../types/game';
 import { AvatarGraphic } from '../data/avatars';
 import { ROLE_META } from '../utils/gameLogic';
 import { soundFx } from '../utils/sound';
+import { HostAdvanceControl } from './HostAdvanceControl';
 
 interface RoleRevealViewProps {
   view: ClientGameView;
   onConfirmRead: () => void;
+  onForceAdvance: () => void;
 }
 
-export const RoleRevealView: React.FC<RoleRevealViewProps> = ({ view, onConfirmRead }) => {
+export const RoleRevealView: React.FC<RoleRevealViewProps> = ({
+  view,
+  onConfirmRead,
+  onForceAdvance,
+}) => {
   const [revealed, setRevealed] = useState(false);
 
   const me = view.players.find((p) => p.id === view.myId);
@@ -102,6 +108,8 @@ export const RoleRevealView: React.FC<RoleRevealViewProps> = ({ view, onConfirmR
           </div>
         </div>
       )}
+
+      <HostAdvanceControl view={view} onForceAdvance={onForceAdvance} />
     </div>
   );
 };

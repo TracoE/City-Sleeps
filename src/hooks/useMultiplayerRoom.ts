@@ -12,12 +12,15 @@ import {
   buildClientView,
   canAdvanceNightPhase,
   createInitialHostState,
+  excludePlayerFromGame,
+  forceAdvanceCurrentStep,
   generateRoomPin,
   peerIdForPin,
   resolveDawnIntoAccusationOrEnd,
   resolveNightIntoDawn,
   startGameWithRoles,
   startNextNightRound,
+  tryAdvanceCurrentPhase,
 } from '../utils/gameLogic';
 
 const SESSION_KEY = 'cdd_session_v1';
@@ -211,24 +214,16 @@ export function useMultiplayerRoom() {
 
       if (msg.type === 'CONFIRM_ROLE_READ') {
         if (current.phase !== 'ROLE_REVEAL') return;
+        const actor = current.players.find((p) => p.id === msg.playerId);
+        if (!actor || !actor.alive) return;
         if (current.confirmedRoleIds.includes(msg.playerId)) return;
 
         const nextConfirmed = [...current.confirmedRoleIds, msg.playerId];
-        let nextState: HostGameState = {
+        const nextState = tryAdvanceCurrentPhase({
           ...current,
           confirmedRoleIds: nextConfirmed,
           updatedAt: Date.now(),
-        };
-
-        const everyoneReady = current.players.every((p) => nextConfirmed.includes(p.id));
-        if (everyoneReady) {
-          nextState = {
-            ...nextState,
-            phase: 'NIGHT_KILLER',
-            stepAckPlayerIds: [],
-            updatedAt: Date.now(),
-          };
-        }
+        });
 
         broadcastHostState(nextState);
         return;
@@ -688,13 +683,34 @@ export function useMultiplayerRoom() {
   const playAgain = useCallback(() => {
     const current = hostStateRef.current;
     if (!current || !sessionRef.current?.isHost) return;
+    if (current.players.length < 4) return;
     broadcastHostState(startGameWithRoles(current));
   }, [broadcastHostState]);
 
-  const removeLobbyPlayer = useCallback(
+  const returnToLobby = useCallback(() => {
+    const current = hostStateRef.current;
+    if (!current || !sessionRef.current?.isHost) return;
+    broadcastHostState({
+      ...current,
+      phase: 'LOBBY',
+      roundNumber: 0,
+      players: current.players.map((p) => ({ ...p, alive: true, role: null })),
+      confirmedRoleIds: [],
+      stepAckPlayerIds: [],
+      night: { killerTargetId: null, doctorTargetId: null, detectiveTargetId: null },
+      dawnSummary: null,
+      accusationResult: null,
+      winner: null,
+      pendingDetectivePromotionId: null,
+      systemNotice: null,
+      updatedAt: Date.now(),
+    });
+  }, [broadcastHostState]);
+
+  const excludePlayer = useCallback(
     (targetId: string) => {
       const current = hostStateRef.current;
-      if (!current || !sessionRef.current?.isHost || current.phase !== 'LOBBY') return;
+      if (!current || !sessionRef.current?.isHost) return;
       if (targetId === sessionRef.current.playerId) return;
 
       const conn = hostConnsRef.current.get(targetId);
@@ -702,7 +718,7 @@ export function useMultiplayerRoom() {
         try {
           conn.send({
             type: 'KICKED',
-            reason: 'Você foi removido da sala pelo anfitrião.',
+            reason: 'Você foi excluído da sala pelo anfitrião.',
           } satisfies HostToClientMessage);
           conn.close();
         } catch {
@@ -711,14 +727,16 @@ export function useMultiplayerRoom() {
       }
       hostConnsRef.current.delete(targetId);
 
-      broadcastHostState({
-        ...current,
-        players: current.players.filter((p) => p.id !== targetId),
-        updatedAt: Date.now(),
-      });
+      broadcastHostState(excludePlayerFromGame(current, targetId));
     },
     [broadcastHostState]
   );
+
+  const forceAdvancePhase = useCallback(() => {
+    const current = hostStateRef.current;
+    if (!current || !sessionRef.current?.isHost) return;
+    broadcastHostState(forceAdvanceCurrentStep(current, sessionRef.current.playerId));
+  }, [broadcastHostState]);
 
   return {
     view,
@@ -731,7 +749,9 @@ export function useMultiplayerRoom() {
     sendAction,
     startGame,
     playAgain,
-    removeLobbyPlayer,
+    returnToLobby,
+    excludePlayer,
+    forceAdvancePhase,
     clearError: () => setErrorMsg(null),
   };
 }

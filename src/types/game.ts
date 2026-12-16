@@ -52,6 +52,12 @@ export interface AccusationResult {
   hitKiller: boolean;
   promotedDetectiveId: string | null;
   killerWinReason?: 'two_left' | 'no_victims_for_detective';
+  cityWinReason?: 'detective_hit' | 'killer_removed' | 'killer_inactive';
+}
+
+export interface SystemNotice {
+  id: number;
+  message: string;
 }
 
 export interface HostGameState {
@@ -65,6 +71,8 @@ export interface HostGameState {
   dawnSummary: DawnSummary | null;
   accusationResult: AccusationResult | null;
   winner: WinnerSide | null;
+  pendingDetectivePromotionId: string | null;
+  systemNotice: SystemNotice | null;
   updatedAt: number;
 }
 
@@ -89,7 +97,10 @@ export interface ClientGameView {
     hitKiller: boolean;
     promotedToDetective: boolean; // Strictly private: true ONLY for the newly promoted detective
     killerWinReason?: 'two_left' | 'no_victims_for_detective';
+    cityWinReason?: 'detective_hit' | 'killer_removed' | 'killer_inactive';
   } | null;
+  promotedToDetectiveNotice: boolean;
+  systemNotice: SystemNotice | null;
   winner: WinnerSide | null;
 }
 

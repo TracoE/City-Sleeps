@@ -3,6 +3,7 @@ import { Check, Moon, Shield, Skull, Search } from 'lucide-react';
 import type { ClientGameView } from '../types/game';
 import { AvatarGraphic } from '../data/avatars';
 import { soundFx } from '../utils/sound';
+import { HostAdvanceControl } from './HostAdvanceControl';
 
 interface NightPhaseViewProps {
   view: ClientGameView;
@@ -10,9 +11,14 @@ interface NightPhaseViewProps {
     phase: 'NIGHT_KILLER' | 'NIGHT_DOCTOR' | 'NIGHT_DETECTIVE',
     targetId?: string
   ) => void;
+  onForceAdvance: () => void;
 }
 
-export const NightPhaseView: React.FC<NightPhaseViewProps> = ({ view, onSubmitAction }) => {
+export const NightPhaseView: React.FC<NightPhaseViewProps> = ({
+  view,
+  onSubmitAction,
+  onForceAdvance,
+}) => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const phase = view.phase as 'NIGHT_KILLER' | 'NIGHT_DOCTOR' | 'NIGHT_DETECTIVE';
@@ -224,6 +230,8 @@ export const NightPhaseView: React.FC<NightPhaseViewProps> = ({ view, onSubmitAc
           </button>
         </div>
       )}
+
+      <HostAdvanceControl view={view} onForceAdvance={onForceAdvance} />
     </div>
   );
 };
