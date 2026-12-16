@@ -1,0 +1,6 @@
+{
+  "name": "Cidade Dorme",
+  "description": "Jogo multiplayer de dedução social em tempo real estilo Cidade Dorme, jogado em vários celulares conectados na mesma sala.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
